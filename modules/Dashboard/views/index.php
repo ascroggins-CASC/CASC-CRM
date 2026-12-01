@@ -1,0 +1,7 @@
+<div class="page-head"><div><p class="eyebrow">CAMPUS CRM</p><h1>Choose a workspace</h1><p class="muted intro">Open a module to see its records, follow-ups and recent activity.</p></div></div>
+<section class="stat-grid overview-stats" aria-label="Available workspaces">
+<?php $workspaceCount=0;foreach(['admissions'=>['Admissions','Applications and applicant follow-up'],'recruiting'=>['Recruitment','Inquiries, prospects and events'],'scholarships'=>['Scholarships','Applications and award review'],'employment'=>['Employment Outcomes','Career services and employment outcomes']] as $workspaceRoute=>[$workspaceLabel,$workspaceDescription]): if(!$canView($workspaceRoute))continue;$workspaceCount++; ?>
+<a class="card stat stat-link" href="<?= e(page_url($workspaceRoute)) ?>"><h2><?= e($workspaceLabel) ?></h2><p class="muted"><?= e($workspaceDescription) ?></p></a>
+<?php endforeach; ?>
+</section>
+<?php if(!$workspaceCount): ?><section class="card employment-empty"><h2>No module workspaces available</h2><p class="muted">No enabled modules are available for your current role.</p><?php if($isAdmin): ?><p><a class="btn" href="<?= e(page_url('crm-config')) ?>">CRM Configuration</a></p><?php endif; ?></section><?php endif; ?>

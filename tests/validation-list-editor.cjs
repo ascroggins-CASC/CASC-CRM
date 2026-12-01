@@ -1,0 +1,114 @@
+// Exercise source switching without a browser or third-party DOM library.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const code = fs.readFileSync(require('node:path').join(__dirname, '../public/static/js/validation-lists.js'), 'utf8');
+function node() {
+    return {children: [], listeners: {}, dataset: {}, value: '', hidden: false, disabled: false,
+        appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; },
+        setAttribute() {}, focus() {}, addEventListener(type, listener) { this.listeners[type] = listener; },
+        querySelector() { return this.children.flatMap(child => child.children || []).find(child => child.type === 'text'); },
+        get lastElementChild() { return this.children.at(-1); }};
+}
+function setup(source, id, usedCodes = [], runtime = {}) {
+    const list = {id, source, revision: 1, usedCodes, items: [{code: 'ONE', label: 'Original choice', description: 'Original help', active: true}]};
+    if (runtime.items) { list.items = runtime.items; }
+    if (runtime.paged) { list.paged=true; list.pagination={page:1,pages:3,matches:120,total:120}; list.syncedAt='synthetic'; }
+    const elements = Object.fromEntries(['validation-list-form', 'validation-list-data', 'validation-list-items', 'list-source', 'save-list', 'list-save-state', 'api-resource-field', 'api-readonly-note', 'add-list-choice', 'no-list-choices', 'list-error', 'list-name', 'list-description', 'api-resource','load-api-choices','save-list-bottom'].map(id => [id, Object.assign(node(), {id})]));
+    elements['validation-list-form'].querySelectorAll = () => [elements['list-name'],elements['api-resource'],elements['add-list-choice']];
+    for(const id of ['list-choice-pager','list-choice-search','list-choice-page-status','list-choice-previous','list-choice-next']) elements[id]=node();
+    elements['validation-list-data'].textContent = JSON.stringify(list); elements['list-source'].value = source;
+    const events = {};
+    vm.runInNewContext(code, {setTimeout,clearTimeout,document: {getElementById: id => elements[id], createElement: () => node()}, window: {addEventListener: (type, listener) => { events[type] = listener; },location:{assign:url=>{events.location=url;}}}, fetch:runtime.fetch, FormData: class { constructor(){this.values={};}set(key,value){this.values[key]=value;} }});
+    return {elements, events, select(value) { elements['list-source'].value = value; elements['list-source'].listeners.change(); }, label() { return elements['validation-list-items'].children[0].children[1].children[0]; }};
+}
+const alphabetical = setup('local', 'custom', [], {items:[{code:'Z',label:'Zulu',description:'Zulu help',active:true},{code:'A',label:'Alpha',description:'Alpha help',active:true}]});
+assert.equal(alphabetical.label().value,'Alpha');
+assert.equal(alphabetical.elements['validation-list-items'].children[0].children[2].children[0].value,'Alpha help');
+alphabetical.elements['validation-list-items'].children[0].children[4].children[0].listeners.click();
+assert.equal(alphabetical.label().value,'Zulu','Removal used display position instead of source identity');
+const api = setup('api', 'terms');
+api.select('local');
+api.label().value = 'Custom draft label'; api.label().listeners.input();
+api.elements['add-list-choice'].listeners.click();
+assert.equal(api.elements['validation-list-items'].children.length, 2);
+api.select('api');
+assert.equal(api.elements['list-source'].value, 'api');
+assert.equal(api.label().value, 'Original choice');
+assert.equal(api.label().readOnly, true);
+assert.equal(api.elements['list-error'].hidden, true);
+api.select('local');
+assert.equal(api.label().value, 'Custom draft label');
+assert.equal(api.label().readOnly, false);
+assert.equal(api.elements['validation-list-items'].children.length, 2);
+assert.equal(api.events.beforeunload, undefined, 'Navigation was blocked');
+const custom = setup('local', 'custom-list');
+custom.label().value = 'Edited custom choice'; custom.label().listeners.input();
+custom.select('api');
+assert.equal(custom.label().value, 'Edited custom choice');
+custom.select('local');
+assert.equal(custom.label().value, 'Edited custom choice');
+console.log('Source switching passed: no save-first gate, retained drafts, API baseline protection, and unblocked navigation.');
+const unused = setup('local', 'unused-list');
+const unusedRemove = unused.elements['validation-list-items'].children[0].children[4].children[0];
+assert.equal(unusedRemove.disabled, false, 'Saved unused code cannot be removed');
+unusedRemove.listeners.click();
+assert.equal(unused.elements['validation-list-items'].children.length, 0);
+const used = setup('local', 'used-list', ['one']);
+const usedActions = used.elements['validation-list-items'].children[0].children[4].children[0];
+assert.equal(usedActions.children[0].disabled, true, 'Used code can be removed');
+assert.match(usedActions.children[1].textContent, /Used/);
+const protectedApi = setup('api', 'api-list');
+assert.equal(protectedApi.elements['validation-list-items'].children[0].children[4].children[0].children[0].disabled, true);
+protectedApi.select('local');
+assert.equal(protectedApi.elements['validation-list-items'].children[0].children[4].children[0].disabled, false, 'Unused API code not removable after selecting Custom');
+console.log('Choice removal controls passed: saved unused codes removable, used/API choices protected, and source switching respected.');
+(async()=>{
+    let finish, calls=0, payload;
+    const loading=setup('api','terms',[],{fetch:async(url,options)=>{
+        calls++;payload=options.body.values;
+        if(calls===1)return new Promise(resolve=>{finish=resolve;});
+        return {ok:true,json:async()=>({url:'?page=validation-list-edit&id=terms&imported=1#validation-list-choices'})};
+    }});
+    const e=loading.elements,button=e['load-api-choices'],form=e['validation-list-form'];
+    assert.equal(button.hidden,false);assert.equal(custom.elements['load-api-choices'].hidden,true);
+    e['list-name'].value='Terms';e['api-resource'].value='academic-periods';
+    form.dataset.apiMapping=JSON.stringify({code:'/code',label:'/title',description:'',active:'',activeValue:''});
+    const description=e['validation-list-items'].children[0].children[2].children[0];description.value='Pending local help';description.listeners.input();
+    const pending=form.listeners.submit({preventDefault(){},submitter:button});
+    assert.equal(payload.action,'load-list-choices');
+    assert.equal(JSON.parse(payload.list).items[0].description,'Pending local help');
+    assert.equal(JSON.parse(payload.list).mapping.label,'/title');
+    assert.equal(button.disabled,true);assert.equal(e['list-name'].disabled,true);
+    await form.listeners.submit({preventDefault(){},submitter:button});assert.equal(calls,1,'Duplicate load was sent');
+    finish({ok:false,json:async()=>({error:'Synthetic API failure'})});await pending;
+    assert.equal(button.disabled,false);assert.equal(e['list-name'].disabled,false);assert.equal(e['add-list-choice'].disabled,true);
+    assert.equal(description.value,'Pending local help');assert.equal(e['list-error'].hidden,false);
+    await form.listeners.submit({preventDefault(){},submitter:button});
+    assert.match(loading.events.location,/#validation-list-choices$/);
+    console.log('Choice loading UI passed: current mappings/edits, duplicate protection, failure recovery, control states, and return to populated choices.');
+    let posted;
+    const tick=()=>new Promise(resolve=>setImmediate(resolve));
+    const directory=setup('api','schools',[],{paged:true,fetch:async(url,options)=>{
+        const fields=options.body.values;
+        if(fields.action==='list-choice-page') {
+            const second=fields.page==='2';
+            return {ok:true,json:async()=>({page:Number(fields.page),pages:3,matches:120,total:120,revision:1,items:second ? [{code:'TWO',label:'Second school',description:'Second help',active:true}] : [{code:'ONE',label:'Original choice',description:'Original help',active:true}]})};
+        }
+        posted=JSON.parse(fields.list);return {ok:false,json:async()=>({error:'Synthetic save error'})};
+    }});
+    const d=directory.elements;
+    assert.equal(d['list-source'].disabled,true);
+    const firstHelp=d['validation-list-items'].children[0].children[2].children[0];firstHelp.value='Keep this across pages';firstHelp.listeners.input();
+    d['list-choice-next'].listeners.click();await tick();await tick();
+    assert.equal(directory.label().value,'Second school');
+    const visible=d['validation-list-items'].children[0].children[3].children[0];visible.checked=false;visible.listeners.change();
+    d['list-choice-previous'].listeners.click();await tick();await tick();
+    assert.equal(d['validation-list-items'].children[0].children[2].children[0].value,'Keep this across pages');
+    d['list-name'].value='Schools';d['api-resource'].value='educational-institutions';
+    await d['validation-list-form'].listeners.submit({preventDefault(){},submitter:d['save-list']});
+    assert.equal(posted.items,undefined,'Save posted a partial replacement list');
+    assert.equal(posted.itemEdits.length,2);assert.equal(posted.itemEdits.find(e=>e.code==='TWO').active,false);
+    assert.match(d['list-error'].textContent,/Synthetic save error/);
+    console.log('Paged editing passed: retained edits across pages, bounded patch payload, source protection and failed-save recovery.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

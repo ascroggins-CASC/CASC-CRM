@@ -1,0 +1,62 @@
+# Copy this template to a site file included by the http context of Nginx.
+# Replace the example hostname, paths, certificate, and PHP-FPM socket.
+# Add the campus or VPN CIDRs before opening the staff site to those networks.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name crm.example.invalid;
+
+    return 308 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name crm.example.invalid;
+
+    ssl_certificate     /etc/ssl/best-crm/fullchain.pem;
+    ssl_certificate_key /etc/ssl/best-crm/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    if ($host != $server_name) { return 421; }
+
+    allow 127.0.0.1;
+    allow ::1;
+    # allow 192.0.2.0/24; # Replace with the actual staff or VPN network.
+    deny all;
+
+    root /var/www/best-crm/public;
+    autoindex off;
+    disable_symlinks on from=$document_root;
+    client_max_body_size 8m;
+
+    location = / {
+        rewrite ^ /index.php last;
+    }
+
+    # The visitor inquiry fixture is only available on the built-in preview server.
+    location = /inquire.php {
+        return 404;
+    }
+
+    location ~ /\. {
+        return 404;
+    }
+
+    location ~ ^/(?:index|login|logout|postal-lookup)\.php$ {
+        try_files $uri =404;
+        include /etc/nginx/fastcgi.conf;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_cache off;
+        fastcgi_pass unix:/run/php/best-crm.sock;
+    }
+
+    location ~ ^/static/.+\.(?:css|js|svg|png|jpe?g|gif|webp|ico|woff2?)$ {
+        try_files $uri =404;
+    }
+
+    location / {
+        return 404;
+    }
+}

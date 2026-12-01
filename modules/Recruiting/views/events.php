@@ -1,0 +1,3 @@
+<div class="page-head"><div><p class="eyebrow">RECRUITMENT CONFIGURATION</p><h1>Events</h1><p class="muted intro">Create and manage events. Upcoming events also appear in the Recruitment workspace.</p></div><a class="btn btn-primary" href="<?= e(page_url('event-edit')) ?>"><?= icon('plus') ?> Create event</a></div>
+<?php if(isset($_GET['saved'])): ?><p class="application-success" role="status">Event saved.</p><?php endif; ?>
+<?php $listedEvents=$demo['events'];$eventListManagement=true;require dirname(__DIR__,3).'/templates/recruitment-event-list.php'; ?>

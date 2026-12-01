@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/modules/Applications/DemoApplications.php';
+require dirname(__DIR__).'/modules/Recruiting/DemoRecruitmentForms.php';
+require dirname(__DIR__).'/modules/ModuleForms/ModuleForms.php';
+use App\Core\FormFieldGroups as Groups;
+use App\Modules\Applications\DemoApplications as Apps;
+use App\Modules\Applications\FormMappings as Maps;
+use App\Modules\Recruiting\DemoRecruitmentForms as Recruitment;
+use App\Modules\ModuleForms\ModuleForms;
+$_SESSION=[];Apps::seed(require dirname(__DIR__).'/src/Demo/data.php');Recruitment::seed();
+$check=static function($ok,$message){if(!$ok)throw new RuntimeException($message);};
+$reject=static function(callable $fn){try{$fn();}catch(RuntimeException){return;}throw new LogicException('Invalid template accepted');};
+$catalog=Groups::catalog([]);$check(count($catalog)===6,'Expected reusable group catalog');
+$fields=[];foreach($catalog['permanent-address']['fields'] as $i=>$slot){$field=$slot;unset($field['slot'],$field['crm'],$field['target'],$field['legacyId'],$field['allowedTypes']);$field['id']='template_address_'.$i;$field['fieldTemplate']=['group'=>'permanent-address','slot'=>$slot['slot'],'instance'=>'group_123456789abc','version'=>1];$fields[]=$field;}
+$schema=Apps::schema();$schema['fields']=$fields;
+$normalized=Apps::validateSchema($schema);$check($normalized['fields'][0]['fieldTemplate']===$fields[0]['fieldTemplate'],'Template metadata lost');
+$schema['fields'][0]['label']='Where do you live?';$schema['fields'][0]['help']='Custom label and help';$schema['fields'][0]['required']=true;
+$schema=Apps::saveSchema($schema,$schema['revision']);
+$id=$schema['fields'][0]['id'];$check($schema['fieldMapping']['rows'][$id]['crm']==='address.permanent.street','Stable CRM binding missing');
+$check($schema['fieldMapping']['rows'][$id]['target']==='address.permanent.street','Colleague default not inherited');
+$bindings=Maps::crmFields($schema,'admissions');$check($bindings[$id]['fixed']&&$bindings[$id]['key']==='address.permanent.street','Renaming changed template assignment');
+$forged=$schema;$forged['fields'][0]['fieldTemplate']['group']='arbitrary';$reject(fn()=>Apps::validateSchema($forged));
+$forged=$schema;$forged['fields'][0]['fieldTemplate']['version']=2;$reject(fn()=>Apps::validateSchema($forged));
+$forged=$schema;$forged['fields'][0]['fieldTemplate']['crm']='applicant.ssn';$reject(fn()=>Apps::validateSchema($forged));
+$forged=$schema;$forged['fields'][0]['type']='date';$reject(fn()=>Apps::validateSchema($forged));
+$forged=$schema;$copy=$forged['fields'][0];$copy['id']='another_street';$forged['fields'][]=$copy;$reject(fn()=>Apps::validateSchema($forged));
+$forged=$schema;$copy=$forged['fields'][0];unset($copy['fieldTemplate']);$copy['id']='permanent_street';$forged['fields'][]=$copy;$reject(fn()=>Apps::validateSchema($forged));
+$recordId=Apps::saveApplication('',['revision'=>(string)$schema['revision'],'applicant_first_name'=>'Synthetic','applicant_last_name'=>'Group','applicant_email'=>'groups@example.test','status'=>'Draft','answers'=>[$id=>'1 Example Street']]);
+$historical=Apps::record($recordId);$schema['fields']=[];Apps::saveSchema($schema,$schema['revision']);
+$check(Apps::record($recordId)===$historical,'Group removal changed existing answers or snapshot');
+$recruit=Recruitment::schema();$recruit['fields']=$fields;$recruit=Recruitment::saveSchema($recruit,$recruit['revision']);
+$check($recruit['fields'][0]['fieldTemplate']===$fields[0]['fieldTemplate'],'Recruitment stripped metadata');
+$suggested=Maps::suggestions($recruit,'recruitment');foreach($suggested['rows'] as $row)$check($row['target']==='','Recruitment template exported to Colleague');
+$moduleId=ModuleForms::create('scholarships');$module=ModuleForms::get('scholarships',$moduleId);$module['fields']=$fields;$module=ModuleForms::save('scholarships',$moduleId,$module,$module['revision']);
+$check(isset($module['fields'][0]['fieldTemplate'])&&!isset($module['fieldMapping']),'Additional module template lost or introduced unsupported mapping');
+echo "Field groups passed: metadata validation, fixed bindings, inherited destinations, duplicate/type protection, editable wording, preserved answers and reuse across modules.\n";

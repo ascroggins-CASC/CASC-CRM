@@ -1,0 +1,48 @@
+# Machine-specific launchers and editor settings
+*.cmd
+.idea/
+.vscode/
+
+# Local configuration, environment files, and TLS keys
+/config/config.php
+/config/**/*.local.*
+/config/api-connections/
+/config/nginx.conf
+.env
+.env.*
+!.env.example
+!.env.sample
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Private data and generated files
+/Dev Resources/
+/private/
+/storage/*
+!/storage/.gitkeep
+
+# Institution-specific admissions materials and their local setup tools
+/modules/Applications/APPLICANT-ACCOUNT-REQUIREMENTS.md
+/modules/Applications/SCREENSHOT-RECREATION.md
+/modules/Applications/ScreenshotApplication.php
+/modules/ValidationLists/ApplicationReferenceSetup.php
+/scripts/create-screenshot-application.php
+/scripts/setup-application-reference-fields.php
+/scripts/setup-application-reference-fields.ps1
+/tests/application-reference-fields.php
+/tests/screenshot-application.php
+
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+.DS_Store
+Thumbs.db

@@ -1,0 +1,9 @@
+<?php if (\App\Core\StaffAuth::enabled()): ?>
+<div class="page-head"><div><h2><?= icon('signin') ?> Sign-in</h2><p class="muted intro">Manage staff access and review available sign-in options.</p></div></div>
+<?php else: ?>
+<div class="page-head"><div><h2><?= icon('signin') ?> Sign-in</h2><p class="muted intro">Configure how staff access the CRM.</p></div><span class="preview-label">Admin only</span></div>
+<div class="notice">Configuration preview only. Google sign-in and password authentication are not active in this demo.</div>
+<?php endif; ?>
+<div class="notice" role="note">Google sign-in is not connected yet. These controls preview the option only; they do not save settings or enable Google login.</div>
+<form data-admin-preview data-preview-message="Sign-in configuration previewed. Google sign-in has not been enabled or connected."><section class="card admin-form-card"><h2>Sign in with Google</h2><label class="check"><input type="checkbox" data-google-enabled> <span>Show a “Sign in with Google” button</span></label><div class="field"><label for="google-client">Google client ID</label><input id="google-client" maxlength="150" placeholder="1234567890-example.apps.googleusercontent.com" data-google-client><small class="muted">Use a sample client ID for this preview.</small></div><button type="submit" class="btn btn-primary">Preview sign-in settings</button></section></form>
+<section class="card admin-form-card"><h2>Planned Google access rules</h2><ul class="admin-rules"><li>Google sign-in will match a verified email to an existing, active CRM user.</li><li>Signing in will not create users automatically or grant administrator access.</li><li>Disabled users will not be able to sign in.</li><li>Assigned CRM roles will continue to control workspace access.</li></ul><p class="muted small">Google sign-in can be added alongside CRM username and password sign-in.</p></section>

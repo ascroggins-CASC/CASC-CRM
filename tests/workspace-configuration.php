@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__) . '/modules/Applications/DemoApplications.php';
+require dirname(__DIR__) . '/modules/Recruiting/DemoRecruitment.php';
+require dirname(__DIR__) . '/modules/Recruiting/DemoRecruitmentForms.php';
+require dirname(__DIR__) . '/src/Core/WorkspaceConfiguration.php';
+use App\Core\WorkspaceConfiguration as Config;
+use App\Modules\Applications\DemoApplications as Apps;
+use App\Modules\Recruiting\DemoRecruitmentForms as Forms;
+use App\Modules\ValidationLists\DemoValidationLists as Lists;
+$directory = sys_get_temp_dir() . '/crm-shared-config-' . bin2hex(random_bytes(8));
+mkdir($directory); putenv('CRM_WORKSPACE_CONFIG=' . $directory . '/configuration.json');
+$expect = static function (bool $condition, string $message): void { if (!$condition) { throw new RuntimeException($message); } };
+try {
+    $_SESSION = ['staff_csrf' => 'private', 'staff_auth' => ['id' => 'private']];
+    Apps::seed(require dirname(__DIR__) . '/src/Demo/data.php'); Forms::seed();
+    $general = Forms::schema();
+    $id = Forms::createForm('Visit registration');
+    $schema = Forms::schema($id);
+    $schema['fields'] = [['id'=>'kind', 'type'=>'select', 'label'=>'Student type', 'help'=>'', 'required'=>true, 'listId'=>'student_type', 'options'=>[]]];
+    Forms::saveSchema($schema, 1, $id);
+    $expect(Forms::schema() === $general, 'Named form changed default');
+    try { Forms::saveSchema($schema, 1, $id); throw new LogicException('Stale form accepted'); } catch (RuntimeException $error) { $expect($error->getCode() === 409, 'Wrong stale rejection'); }
+    $recordId = Forms::record(['form_id'=>$id, 'form_revision'=>'2', 'first_name'=>'Synthetic', 'last_name'=>'Visitor', 'email'=>'visitor@example.test', 'subject'=>'Visit', 'message'=>'Please arrange a visit.', 'contact_preference'=>'Email', 'answers'=>['kind'=>'FIRST']]);
+    $record = \App\Modules\Recruiting\DemoRecruitment::inquiry($recordId);
+    $expect($record['form_id'] === $id, 'Inquiry lost originating form');
+    Config::initialize(Config::capture());
+    $raw = file_get_contents(Config::path());
+    $expect(!str_contains($raw, 'visitor@example.test') && !str_contains($raw, 'staff_csrf') && !str_contains($raw, 'staff_auth'), 'Private records leaked into definitions');
+    $_SESSION = ['retained_record' => ['answer'=>'unchanged']]; Config::load();
+    $expect(Forms::schema($id)['name'] === 'Visit registration' && isset($_SESSION['retained_record']), 'Shared load lost forms or private records');
+    $list = Lists::get('student_type'); $list['items'][0]['label'] = 'New student'; Lists::save('student_type', $list, $list['revision']);
+    $expect(Forms::schema($id)['revision'] === 3, 'Named form not invalidated by list change');
+    Config::commit();
+    $_SESSION = []; Config::load();
+    $expect(Lists::get('student_type')['items'][0]['label'] === 'New student', 'List not shared');
+    $expect(isset($_SESSION['validation_list_usage']['student_type']['first']), 'Choice use protection not shared');
+    try { Forms::deleteForm($id, 3); throw new LogicException('Another login deleted a used form'); } catch (RuntimeException $error) { $expect($error->getCode() === 422, 'Shared form usage not protected'); }
+    $expect($record['schema']['fields'][0]['optionDetails'][0]['label'] !== 'New student', 'Historical snapshot altered');
+    $before = $_SESSION;
+    $external = json_decode(file_get_contents(Config::path()), true); $external['revision']++;
+    file_put_contents(Config::path(), json_encode($external));
+    Forms::createForm('Stale update'); $_SESSION['new_record'] = 'must rollback';
+    try { Config::commit(); throw new LogicException('Concurrent update accepted'); } catch (RuntimeException $error) { $expect($error->getCode() === 409, 'Wrong conflict status'); }
+    $expect($_SESSION === $before, 'Conflict did not roll back session');
+    unlink(Config::path());
+    try { Config::load(); throw new LogicException('Missing shared store silently seeded'); } catch (RuntimeException $error) { $expect($error->getCode() === 503, 'Missing store not fail-closed'); }
+    echo "Shared configuration passed: multiple Recruitment forms, shared lists, snapshots, private-data exclusion, usage protection, concurrent-write rollback and missing-store protection.\n";
+} finally { foreach (glob($directory . '/*') ?: [] as $file) { unlink($file); } rmdir($directory); }

@@ -1,0 +1,77 @@
+(function () {
+    'use strict';
+    var table = document.getElementById('validation-lists-table');
+    if (!table) { return; }
+    var body = table.querySelector('tbody');
+    var rows = Array.from(body.children).map(function (row, index) { return {node:row,index:index}; });
+    var buttons = Array.from(table.querySelectorAll('[data-sort-column]'));
+    var active = null, descending = false;
+    var deleteDialog = document.getElementById('validation-list-delete');
+    if (deleteDialog) {
+        var deleteForm = document.getElementById('delete-validation-list');
+        var deleteError = document.getElementById('list-delete-error');
+        var deleteOpener, deleting = false;
+        table.querySelectorAll('[data-delete-list]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                if (button.disabled) { return; }
+                deleteOpener = button;
+                deleteForm.elements.list_id.value = button.dataset.deleteList;
+                deleteForm.elements.revision.value = button.dataset.revision;
+                document.getElementById('list-delete-description').textContent = 'Delete “' + button.dataset.listName + '”?';
+                deleteError.hidden = true;
+                deleteDialog.showModal();
+            });
+        });
+        document.getElementById('cancel-list-delete').addEventListener('click', function () { if (!deleting) { deleteDialog.close(); } });
+        deleteDialog.addEventListener('cancel', function (event) { if (deleting) { event.preventDefault(); } });
+        deleteDialog.addEventListener('close', function () { if (deleteOpener) { deleteOpener.focus(); } });
+        deleteForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (deleting) { return; }
+            deleting = true; deleteError.hidden = true;
+            var submit = deleteForm.querySelector('[type="submit"]');
+            submit.disabled = true;
+            try {
+                var response = await fetch(deleteForm.action, {method:'POST', body:new FormData(deleteForm), credentials:'same-origin', headers:{Accept:'application/json'}});
+                var result = await response.json();
+                if (!response.ok || !result.deleted) { throw new Error(result.error || 'The list could not be deleted. Reload and try again.'); }
+                window.location.assign(deleteForm.action);
+            } catch (error) {
+                deleteError.textContent = error.message || 'The list could not be deleted. Try again.';
+                deleteError.hidden = false;
+            } finally { deleting = false; submit.disabled = false; }
+        });
+    }
+    var dialog = document.getElementById('validation-list-history'), opener;
+    if (dialog) {
+        table.querySelectorAll('[data-list-history]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var history = JSON.parse(button.dataset.listHistory); opener = button;
+                document.getElementById('list-history-name').textContent = history.name;
+                ['createdAt','createdBy','modifiedAt','modifiedBy'].forEach(function (key) { document.getElementById('list-history-' + key).textContent = history[key]; });
+                dialog.showModal();
+            });
+        });
+        document.getElementById('close-list-history').addEventListener('click', function () { dialog.close(); });
+        dialog.addEventListener('close', function () { if (opener) { opener.focus(); } });
+    }
+    buttons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            descending = active === button ? !descending : false; active = button;
+            var key = button.dataset.sortColumn, numeric = button.dataset.sortKind === 'number';
+            rows.slice().sort(function (a, b) {
+                var first = a.node.dataset[key] || '', second = b.node.dataset[key] || '';
+                if (!first || !second) { return Number(!first) - Number(!second) || a.index - b.index; }
+                var order = numeric ? Number(first) - Number(second) : first.localeCompare(second, undefined, {numeric:true,sensitivity:'base'});
+                return order ? order * (descending ? -1 : 1) : a.index - b.index;
+            }).forEach(function (entry) { body.appendChild(entry.node); });
+            buttons.forEach(function (item) {
+                item.parentElement.setAttribute('aria-sort', item === button ? (descending ? 'descending' : 'ascending') : 'none');
+                item.querySelector('[data-sort-indicator]').textContent = item === button ? (descending ? '\u2193' : '\u2191') : '\u2195';
+            });
+            document.getElementById('validation-sort-status').textContent = button.dataset.sortLabel + ' sorted ' + (descending ? 'descending.' : 'ascending.');
+        });
+    });
+    var defaultSort=buttons.find(function(button){return button.dataset.sortColumn==='sortName';});
+    if(defaultSort)defaultSort.click();
+})();

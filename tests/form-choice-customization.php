@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/modules/Applications/DemoApplications.php';
+require dirname(__DIR__).'/modules/Recruiting/DemoRecruitmentForms.php';
+use App\Modules\Applications\DemoApplications as Apps;
+use App\Modules\ValidationLists\DemoValidationLists as Lists;
+$_SESSION=[];Apps::seed(require dirname(__DIR__).'/src/Demo/data.php');
+$check=static function(bool $condition,string $message):void {if(!$condition)throw new RuntimeException($message);};
+$reject=static function(callable $callback):void {try{$callback();}catch(RuntimeException){return;}throw new RuntimeException('Invalid choice customization was accepted');};
+$original=Apps::schema();$shared=Lists::get('student_type');$records=Apps::records();
+$definition=Lists::definitionSchema($original);
+foreach($definition['fields'] as &$field)if($field['id']==='student_type')$field['excludedChoices']=['TRANSFER'];unset($field);
+$normalized=Apps::validateSchema($definition);$question=array_column($normalized['fields'],null,'id')['student_type'];
+$check($question['options']===['FIRST','RETURNING'],'Hidden choice was still offered');
+$check(Lists::get('student_type')===$shared,'Question customization changed the shared list');
+$check(Lists::resolveField(['id'=>'other','type'=>'select','listId'=>'student_type'])['options']===['FIRST','TRANSFER','RETURNING'],'Another question inherited the hidden choice');
+$stored=Lists::definitionSchema($normalized);$savedQuestion=array_column($stored['fields'],null,'id')['student_type'];
+$check($savedQuestion['excludedChoices']===['TRANSFER'] && $savedQuestion['options']===[] && !isset($savedQuestion['optionDetails']),'Definition lost exclusions or copied source choices');
+$reject(fn()=>Apps::validateAnswers($normalized,['student_type'=>'TRANSFER'],false));
+$check(Apps::validateAnswers($original,['student_type'=>'TRANSFER'],false)['student_type']==='TRANSFER','Historical snapshot no longer accepts its original choices');
+$forged=$definition;foreach($forged['fields'] as &$field)if($field['id']==='student_type')$field['options']=['TRANSFER','FORGED'];unset($field);
+$check(array_column(Apps::validateSchema($forged)['fields'],null,'id')['student_type']['options']===['FIRST','RETURNING'],'Posted choices bypassed the filter');
+foreach([['FIRST','TRANSFER','RETURNING'],['TRANSFER','TRANSFER'],false,['bad'=>true],[['code'=>'TRANSFER']]] as $invalid) {
+    $bad=$definition;foreach($bad['fields'] as &$field)if($field['id']==='student_type')$field['excludedChoices']=$invalid;unset($field);$reject(fn()=>Apps::validateSchema($bad));
+}
+$branch=$definition;$branch['fields'][]=['id'=>'follow_up','type'=>'text','label'=>'Transfer detail','help'=>'','required'=>false,'options'=>[],'showWhen'=>['field'=>'student_type','operator'=>'equals','value'=>'TRANSFER']];
+$reject(fn()=>Apps::validateSchema($branch));
+$saved=Apps::saveSchema($definition,$original['revision']);
+$check(Apps::records()===$records,'Saving hidden choices changed existing submissions');
+$onlyFirst=Lists::definitionSchema($saved);foreach($onlyFirst['fields'] as &$field)if($field['id']==='student_type')$field['excludedChoices']=['TRANSFER','RETURNING'];unset($field);
+Apps::saveSchema($onlyFirst,$saved['revision']);
+$badList=$shared;$badList['items'][0]['active']=false;
+$reject(fn()=>Lists::save('student_type',$badList,$shared['revision']));
+$check(Lists::get('student_type')===$shared,'A rejected shared-list edit was partly saved');
+$updated=$shared;$updated['items'][]=['code'=>'AUDIT','label'=>'Audit student','description'=>'','active'=>true];Lists::save('student_type',$updated,$shared['revision']);
+$check(array_column(Apps::schema()['fields'],null,'id')['student_type']['options']===['FIRST','AUDIT'],'New active choices were unexpectedly hidden');
+$large=$shared;$large['id']='large_test';$large['name']='Large choices';$large['revision']=1;$large['source']='api';$large['resource']='educational-institutions';$large['items']=[];
+for($index=1;$index<=600;$index++)$large['items'][]=['code'=>'L'.$index,'label'=>'Choice '.$index,'description'=>'','active'=>true];
+$_SESSION['validation_lists']['large_test']=$large;
+$page=Lists::editorChoicePage(['list_id'=>'large_test','revision'=>'1','page'=>'1','excluded_choices'=>'["L1"]']);
+$check(count($page['items'])===50 && $page['total']===600 && $page['hiddenCount']===1,'Popup choices were not bounded or counted correctly');
+$reject(fn()=>Lists::editorChoicePage(['list_id'=>'large_test','revision'=>'0']));
+$search=Lists::searchEditorChoices(['list_id'=>'large_test','list_revision'=>'1','query'=>'','code'=>'L1','excluded_choices'=>'["L1"]']);
+$check($search['items']===[],'Unsaved preview search returned an excluded code');
+$resolved=Lists::resolveField(['type'=>'select','listId'=>'large_test','excludedChoices'=>['L1']]);
+$search=Lists::searchFieldChoices($resolved,['list_id'=>'large_test','list_revision'=>'1','query'=>'','code'=>'L1','excluded_choices'=>'[]']);
+$check($search['items']===[],'Posted search settings widened a saved question');
+echo "Form choice customization passed: per-question filtering, immutable shared lists and snapshots, forged answers, branching, persistence, last-choice guard, new codes, paging, stale lists and remote search.\n";

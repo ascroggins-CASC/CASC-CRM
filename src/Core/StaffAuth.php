@@ -1,0 +1,99 @@
+<?php
+declare(strict_types=1);
+namespace App\Core;
+require_once dirname(__DIR__, 2) . '/modules/Users/StaffUsers.php';
+require_once __DIR__ . '/LanPreview.php';
+use App\Modules\Users\StaffUsers;
+
+final class StaffAuth
+{
+    public static function enabled(): bool { return StaffUsers::enabled(); }
+    public static function start(): bool
+    {
+        $fpm = self::allowsFpmRequest(PHP_SAPI, getenv('CRM_STAFF_FPM', true), $_SERVER['HTTPS'] ?? null);
+        if (!$fpm && !DemoAccess::isLocalPreview() && !LanPreview::networkAllowed()) { return false; }
+        if (session_status() === PHP_SESSION_ACTIVE) { return true; }
+        $directory = dirname(StaffUsers::path()) . '/staff-sessions-' . substr(hash('sha256', StaffUsers::path()), 0, 12);
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) { throw new \RuntimeException('Sign-in sessions are unavailable.', 503); }
+        session_save_path($directory);
+        session_name('best_crm_staff');
+        ini_set('session.use_strict_mode', '1');
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.gc_maxlifetime', '43200');
+        session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
+        if (!session_start()) { throw new \RuntimeException('Sign-in session could not start.', 503); }
+        $_SESSION['staff_csrf'] ??= bin2hex(random_bytes(32));
+        return true;
+    }
+    public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https): bool
+    {
+        // Only the worker's environment can enable this mode. HTTPS is set by the local Nginx server.
+        return $sapi === 'fpm-fcgi' && $poolSetting === '1' && $https === 'on';
+    }
+    public static function user(): ?array
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE || !is_array($_SESSION['staff_auth'] ?? null)) { return null; }
+        $session = $_SESSION['staff_auth'];
+        $user = is_string($session['id'] ?? null) ? StaffUsers::get($session['id']) : null;
+        if (!$user || !$user['active'] || $user['auth_version'] !== ($session['version'] ?? null)
+            || !is_int($session['started'] ?? null) || !is_int($session['seen'] ?? null)
+            || time() - $session['seen'] > 3600 || time() - $session['started'] > 43200) {
+            self::logout(); return null;
+        }
+        $_SESSION['staff_auth']['seen'] = time();
+        return $user;
+    }
+    public static function csrf(): string { return session_status() === PHP_SESSION_ACTIVE ? ($_SESSION['staff_csrf'] ?? '') : ''; }
+    public static function verifyToken(mixed $token): bool { return is_string($token) && self::csrf() !== '' && hash_equals(self::csrf(), $token); }
+    public static function login(string $username, string $password): bool
+    {
+        $user = StaffUsers::authenticate($username, $password, $_SERVER['REMOTE_ADDR'] ?? '');
+        if (!$user) { return false; }
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $_SESSION['staff_auth'] = ['id' => $user['id'], 'version' => $user['auth_version'], 'started' => time(), 'seen' => time()];
+        $_SESSION['staff_csrf'] = bin2hex(random_bytes(32));
+        $_SESSION['staff_role'] = $user['roles'][0];
+        return true;
+    }
+    public static function role(): ?string
+    {
+        $user = self::user();
+        if (!$user) { return null; }
+        $role = $_SESSION['staff_role'] ?? null;
+        $allowed = self::roles($user);
+        if (!is_string($role) || !in_array($role, $allowed, true)) { $role = $user['roles'][0]; $_SESSION['staff_role'] = $role; }
+        return $role;
+    }
+    public static function roles(?array $user = null): array
+    {
+        $user ??= self::user();
+        if (!$user) { return []; }
+        return in_array('admin', $user['roles'], true) ? array_keys(WorkspaceAccess::ROLES) : $user['roles'];
+    }
+    public static function switchRole(mixed $role, mixed $token): bool
+    {
+        if (!self::verifyToken($token) || !is_string($role) || !in_array($role, self::roles(), true)) { return false; }
+        $_SESSION['staff_role'] = $role;
+        session_regenerate_id(true);
+        $_SESSION['staff_csrf'] = bin2hex(random_bytes(32));
+        return true;
+    }
+    public static function requireUser(): void
+    {
+        if (self::user()) { return; }
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') { http_response_code(401); exit('Sign in before continuing.'); }
+        header('Location: ./login.php', true, 303); exit;
+    }
+    public static function logout(): void
+    {
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) { session_regenerate_id(true); $_SESSION['staff_csrf'] = bin2hex(random_bytes(32)); }
+    }
+    public static function changedPassword(array $user): void
+    {
+        session_regenerate_id(true);
+        $_SESSION['staff_auth'] = ['id' => $user['id'], 'version' => $user['auth_version'], 'started' => time(), 'seen' => time()];
+        $_SESSION['staff_csrf'] = bin2hex(random_bytes(32));
+    }
+}

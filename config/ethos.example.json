@@ -1,0 +1,10 @@
+{
+  "environment": "TEST",
+  "region": "US",
+  "base_url": "https://integrate.elluciancloud.com",
+  "api_key": "",
+  "versions": {
+    "academic-periods": "16",
+    "academic-programs": "15"
+  }
+}
