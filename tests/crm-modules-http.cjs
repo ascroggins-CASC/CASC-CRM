@@ -5,11 +5,11 @@ let cookie='';
 async function request(path,fields){const r=await fetch(base+path,{method:fields?'POST':'GET',redirect:'manual',headers:{...(cookie?{Cookie:cookie}:{}),...(fields?{'Content-Type':'application/x-www-form-urlencoded'}:{})},body:fields?new URLSearchParams(fields):undefined});if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];const body=await r.text();assert.doesNotMatch(body,/Warning:|Fatal error:|Deprecated:/);return {status:r.status,body};}
 function field(body,key){const match=body.match(new RegExp('name="'+key+'" value="([^"]*)"'));assert.ok(match,key);return match[1];}
 async function role(value){const page=await request('?page=work');assert.equal((await request('?page=work',{action:'demo-role',role:value,csrf:field(page.body,'csrf')})).status,303);}
-async function save(enabled,revision,csrf){const page=await request('?page=crm-config');const params=new URLSearchParams({action:'save-crm-config',module_revision:revision??field(page.body,'module_revision'),csrf:csrf??field(page.body,'csrf')});enabled.forEach(x=>params.append('enabled[]',x));return request('?page=crm-config',params);}
+async function save(enabled,revision,csrf){const page=await request('?page=crm-config&tab=modules');const params=new URLSearchParams({action:'save-crm-config',module_revision:revision??field(page.body,'module_revision'),csrf:csrf??field(page.body,'csrf')});enabled.forEach(x=>params.append('enabled[]',x));return request('?page=crm-config',params);}
 (async()=>{
     await role('admin');
     assert.equal((await request('?page=employment')).status,403);
-    const initial=await request('?page=crm-config');assert.equal(initial.status,200);
+    const initial=await request('?page=crm-config&tab=modules');assert.equal(initial.status,200);
     const revision=field(initial.body,'module_revision');
     assert.equal((await save(['employment'],revision,'invalid')).status,403);
     assert.equal((await save(['employment'],revision)).status,303);

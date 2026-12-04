@@ -7,7 +7,7 @@ $showConnectionEditor = isset($_GET['connection']) || (($_SERVER['REQUEST_METHOD
 try {
     $connections = ApiConnections::all();
     if ($isNewConnection) {
-        $settings = ['connection_name' => '', 'provider' => 'ethos', 'sis' => 'colleague', 'environment' => 'Best CRM TEST', 'keyConfigured' => false, 'versions' => ['academic-periods' => '16', 'academic-programs' => '15']];
+        $settings = ['connection_name' => '', 'provider' => 'ethos', 'sis' => 'colleague', 'environment' => 'CoCampus TEST', 'keyConfigured' => false, 'versions' => ['academic-periods' => '16', 'academic-programs' => '15']];
     } elseif ($showConnectionEditor) { ApiConnections::get($connectionId); $settings = EthosConfiguration::display($connectionId); }
 } catch (\RuntimeException $error) {
     $connections = []; $settings = ['keyConfigured' => false]; $isNewConnection = true;
@@ -33,7 +33,7 @@ try {
 <div class="field"><label for="api-connection-name">Connection name</label><input id="api-connection-name" name="connection_name" maxlength="120" required value="<?= e($settings['connection_name'] ?? '') ?>" placeholder="e.g. Campus TEST"></div>
 <div class="field"><label for="api-provider">Connector</label><select id="api-provider" name="provider"><option value="ethos">Ellucian Ethos</option></select></div>
 <div class="field"><label for="api-sis">SIS profile</label><select id="api-sis" name="sis" aria-describedby="api-sis-help"><option value="colleague" <?= ($settings['sis'] ?? '') === 'colleague' ? 'selected' : '' ?>>Colleague</option><option value="banner" <?= ($settings['sis'] ?? '') === 'banner' ? 'selected' : '' ?>>Banner — setup and previews</option></select><small id="api-sis-help" class="muted">Banner can use the shared Ethos connection test and resource previews. Banner-specific import rules still require verification.</small></div>
-<div class="field"><label for="api-environment">Environment name</label><input id="api-environment" name="environment" maxlength="120" required value="<?= e($settings['environment'] ?? 'Best CRM TEST') ?>"></div>
+<div class="field"><label for="api-environment">Environment name</label><input id="api-environment" name="environment" maxlength="120" required value="<?= e($settings['environment'] ?? 'CoCampus TEST') ?>"></div>
 <div class="field"><label for="api-region">Region</label><input id="api-region" readonly value="United States"></div>
 <div class="field"><label for="api-url">Ethos address</label><input id="api-url" readonly value="https://integrate.elluciancloud.com"></div>
 <div class="field"><label for="api-key">API key</label><input id="api-key" type="password" name="api_key" maxlength="200" autocomplete="new-password" aria-describedby="api-key-help" placeholder="<?= $settings['keyConfigured'] ? '********' : '' ?>"><small id="api-key-help" class="muted"><?= $settings['keyConfigured'] ? 'A key is configured. Leave blank to keep it, or enter a replacement.' : 'Enter this TEST application key. It stays hidden after saving.' ?></small></div>

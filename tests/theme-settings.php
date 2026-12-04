@@ -10,6 +10,9 @@ $expect = static function ($ok, $message) { if (!$ok) { throw new RuntimeExcepti
 $reject = static function ($action) { $rejected = false; try { $action(); } catch (RuntimeException) { $rejected = true; } if (!$rejected) { throw new LogicException('Invalid theme accepted'); } };
 try {
     $expect(Theme::current() === Theme::DEFAULTS, 'Default theme unavailable');
+    file_put_contents($root . '/storage/site-theme.json', json_encode(['name' => 'CoCampus', 'palette' => 'navy', 'privacy_email' => '']));
+    $expect(Theme::current()['name'] === '' && Theme::current()['palette'] === 'navy', 'Legacy product name leaked into campus branding');
+    unlink($root . '/storage/site-theme.json');
     $input = ['site_name' => 'Campus TEST', 'privacy_email' => 'privacy@example.com', 'palette' => 'navy', 'theme_revision' => 'new'];
     Theme::save($input);
     $expect(Theme::current()['name'] === 'Campus TEST' && Theme::current()['palette'] === 'navy', 'Saved theme did not persist');
@@ -38,6 +41,8 @@ try {
     $expect(Theme::current()['favicon']===$icon,'Invalid upload changed saved icon');
     $input['remove_favicon']='1';Theme::save($input);
     $expect(!isset(Theme::current()['favicon']) && Theme::current()['brand_icon']===$icon,'Independent icon reset failed');
+    Theme::save(array_replace($input, ['site_name' => '', 'theme_revision' => Theme::revision()]));
+    $expect(Theme::current()['name'] === '', 'The campus name could not be cleared');
     echo "Theme checks passed: persistent settings, palette CSS, invalid inputs, stale saves, and replacement.\n";
 } finally {
     foreach (['/modules/Theme/ThemeSettings.php', '/modules/Theme/ThemeColors.php', '/storage/site-theme.json', '/storage/site-theme.lock'] as $file) { if (is_file($root . $file)) { unlink($root . $file); } }

@@ -63,6 +63,40 @@ final class DemoRecruitment
         return $id;
     }
 
+    public static function eventRegistrations(string $eventId): array
+    {
+        return array_values($_SESSION['recruitment_event_registrations'][$eventId] ?? []);
+    }
+
+    public static function registerEvent(string $eventId, array $event, array $input): void
+    {
+        $text = static fn (string $key): string => is_string($input[$key] ?? null) ? trim($input[$key]) : '';
+        $first = $text('first_name');
+        $last = $text('last_name');
+        $email = strtolower($text('email'));
+        if ($first === '' || $last === '' || strlen($first) > 100 || strlen($last) > 100
+            || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || preg_match('/\A[^\p{Cc}]+\z/u', $first . $last) !== 1) {
+            throw new ApplicationValidation(['Enter a first name, last name, and valid email address.']);
+        }
+        if (isset($_SESSION['recruitment_event_registrations'][$eventId][$email])) {
+            return;
+        }
+        $count = count($event['registrations']) + count(self::eventRegistrations($eventId));
+        if (isset($event['capacity']) && $count >= $event['capacity']) {
+            throw new ApplicationValidation(['This event has reached capacity.']);
+        }
+        if (count(self::prospects()) >= 100) {
+            throw new ApplicationValidation(['The local preview has reached its prospect limit.']);
+        }
+        $id = 'PR-' . strtoupper(bin2hex(random_bytes(5)));
+        $_SESSION['recruitment_demo']['prospects'][$id] = [
+            'id' => $id, 'first_name' => $first, 'last_name' => $last, 'email' => $email,
+            'phone' => '', 'date_of_birth' => null, 'program_interest' => '', 'school' => '', 'account_id' => null,
+        ];
+        $_SESSION['recruitment_event_registrations'][$eventId][$email] = $id;
+    }
+
     public static function update(string $id, array $input): void
     {
         $record = self::inquiry($id);

@@ -29,8 +29,10 @@
             let response;
             if(custom){
                 const fields=new FormData();fields.set('csrf',settings.csrf||'');fields.set('revision',settings.revision);fields.set('zip',zip);fields.set('country',country);fields.set('provider',provider);
-                if(document.getElementById('postal-provider-select'))fields.set('test','1');
-                response=await fetch('postal-lookup.php',{method:'POST',body:fields,signal:controller.signal,credentials:'same-origin',redirect:'error'});
+                const endpoint=settings.applicantRegistration?'applicant.php?view=register':'postal-lookup.php';
+                if(settings.applicantRegistration)fields.set('action','postal-lookup');
+                else if(document.getElementById('postal-provider-select'))fields.set('test','1');
+                response=await fetch(endpoint,{method:'POST',body:fields,signal:controller.signal,credentials:'same-origin',redirect:'error'});
             }else response=await fetch(adapter.url(country,zip),{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
             if(response.status===404)return [];
             const text=await response.text();if(text.length>64000)throw new Error('Response too large');
@@ -69,12 +71,15 @@
         if(!settings.enabled||(!providers[settings.provider]&&!settings.custom)||!settings.countries?.includes('US'))return;
         root.querySelectorAll('[data-postal-binding]').forEach(wrapper=>{
             if(wrapper.dataset.postalInitialized)return;
-            const form=wrapper.closest('form');if(!form)return;
+            const scope=wrapper.closest('[data-postal-scope]')||wrapper.closest('form');if(!scope)return;
             let binding;try{binding=JSON.parse(wrapper.dataset.postalBinding);}catch{return;}
-            const fields=Array.from(form.querySelectorAll('[data-branch-field]'));
+            const fields=Array.from(scope.querySelectorAll('[data-branch-field]'));
             const target=id=>{const field=fields.find(item=>item.dataset.branchField===id);return field?.querySelector('select, input:not([type="search"]), textarea')||null;};
             const zip=wrapper.querySelector('input:not([type="search"])'),city=target(binding.city),state=target(binding.state),country=binding.country?target(binding.country):null;
             if(!zip||!city||!state||(binding.country&&!country))return;
+            const international=binding.international?target(binding.international):null;
+            if(binding.international&&!international)return;
+            const isDomestic=()=>!international?.checked&&countryCode(country)==='US';
             wrapper.dataset.postalInitialized='1';
             const search=node('div',undefined,'postal-search');
             const trigger=node('button',undefined,'postal-search-button');trigger.type='button';
@@ -104,7 +109,12 @@
             }
             function show(text){status.textContent=text;}
             function clearMatch(){match=undefined;results.replaceChildren();results.hidden=true;updateButton();}
+            function updateAvailability(){
+                trigger.hidden=!!international?.checked;
+                feedback.hidden=trigger.hidden;
+            }
             updateButton();
+            updateAvailability();
             function apply(place,blankOnly){
                 if(!usable(city)||!usable(state)){
                     if(!blankOnly)show('City or state is unavailable on this step. Enter it manually.');
@@ -133,7 +143,7 @@
             async function run(explicit=false){
                 clearTimeout(queuedSearch);
                 if(!usable(zip)||country&&!usable(country))return;
-                if(countryCode(country)!=='US'){
+                if(!isDomestic()){
                     if(explicit)show('ZIP lookup is available for United States addresses.');
                     return;
                 }
@@ -142,7 +152,7 @@
                 if(!explicit&&searchKey===originalZip)return;
                 searchKey=originalZip;
                 const sequence=++generation;
-                const current=()=>sequence===generation&&zip.value===originalZip&&wrapper.isConnected&&usable(zip)&&(!country||usable(country)&&countryCode(country)==='US');
+                const current=()=>sequence===generation&&zip.value===originalZip&&wrapper.isConnected&&usable(zip)&&(!country||usable(country))&&isDomestic();
                 clearMatch();show('Searching…');trigger.disabled=true;
                 try{
                     const places=await lookup(code,'US');
@@ -177,15 +187,16 @@
             }
             zip.addEventListener('input',()=>{
                 invalidate();
-                if(zipCode(zip.value)&&countryCode(country)==='US')queuedSearch=setTimeout(run,400);
+                if(zipCode(zip.value)&&isDomestic())queuedSearch=setTimeout(run,400);
             });
             zip.addEventListener('change',()=>run());
             zip.addEventListener('keydown',event=>{
-                if(event.key!=='Enter'||event.isComposing)return;
+                if(event.key!=='Enter'||event.isComposing||international?.checked)return;
                 event.preventDefault();event.stopPropagation();
                 if(!trigger.disabled)return activate();
             });
             country?.addEventListener('change',()=>{if(!fillingCountry){invalidate();return run();}});
+            international?.addEventListener('change',()=>{invalidate();updateAvailability();});
             results.addEventListener('change',updateButton);
             trigger.addEventListener('click',activate);
         });

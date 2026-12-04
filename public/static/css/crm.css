@@ -59,8 +59,8 @@
 .theme-icon-preview img { width: 100%; height: 100%; object-fit: contain; }
 .theme-icon-controls { display: flex; align-items: center; gap: 8px; width: 100%; }
 .theme-icon-controls .theme-icon-remove { margin: 0; width: 30px; height: 30px; padding: 6px; flex: 0 0 30px; }
-#theme-settings-form .theme-icon-field input[type="file"] { box-sizing: border-box; flex: 1 1 0; width: 100%; min-width: 0; height: auto; min-height: 42px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--muted); font: inherit; font-size: .85rem; line-height: 1.2; cursor: pointer; }
-#theme-settings-form .theme-icon-field input[type="file"]::file-selector-button { margin-right: 8px; padding: 3px 8px; border: 1px solid transparent; border-radius: 4px; background: var(--accent); color: var(--accent-contrast); font: inherit; font-size: .75rem; line-height: 16px; font-weight: 600; cursor: pointer; transition: filter .15s ease; }
+:is(#theme-settings-form, #applicant-editor, #event-editor) .theme-icon-field input[type="file"] { box-sizing: border-box; flex: 1 1 0; width: 100%; min-width: 0; height: auto; min-height: 42px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--muted); font: inherit; font-size: .85rem; line-height: 1.2; cursor: pointer; }
+:is(#theme-settings-form, #applicant-editor, #event-editor) .theme-icon-field input[type="file"]::file-selector-button { margin-right: 8px; padding: 3px 8px; border: 1px solid transparent; border-radius: 4px; background: var(--accent); color: var(--accent-contrast); font: inherit; font-size: .75rem; line-height: 16px; font-weight: 600; cursor: pointer; transition: filter .15s ease; }
 .theme-icon-field input[type="file"]:hover::file-selector-button { filter: brightness(1.1); }
 .theme-icon-field input[type="file"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media(max-width: 650px) { .theme-icon-grid { grid-template-columns: 1fr; } }
@@ -198,6 +198,7 @@
 .admin-form-card small { display: block; margin-top: 6px; }
 .admin-form-card input:disabled { cursor: not-allowed; }
 .admin-actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0; }
+.applicant-save-actions { align-items: center; scroll-margin-top: 70px; }
 .admin-palette-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .admin-palette { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 14px; cursor: pointer; font-size: .85rem; }
 .admin-palette:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
@@ -222,7 +223,7 @@ h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); letter-spacing: -.035em; }
 .configuration-tabs a { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 8px 16px; border-radius: 7px; color: var(--muted); font-size: .85rem; text-decoration: none; white-space: nowrap; transition: background .15s, color .15s; }
 .configuration-tabs a .icon { width: 18px; height: 18px; flex: none; }
 .configuration-tabs a:hover { color: var(--text); background: var(--accent-soft); }
-.configuration-tabs a[aria-current="page"] { color: var(--text); font-weight: 650; }
+.configuration-tabs a[aria-current] { color: var(--text); font-weight: 650; }
 .configuration-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .configuration-panel { min-width: 0; padding: 28px 32px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .configuration-panel > .page-head { margin-bottom: 22px; }
@@ -293,6 +294,14 @@ h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); letter-spacing: -.035em; }
 .back-link { display: inline-block; margin-bottom: 22px; font-size: .85rem; }
 .event-details { padding: 24px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-bottom: 24px; }
 .event-details strong { display: block; margin-top: 5px; font-size: .85rem; font-weight: 550; }
+.event-contact-fields { margin: 0 0 16px; padding: 12px 16px 0; border: 1px solid var(--border); border-radius: 8px; }
+.event-contact-fields legend { padding-inline: 4px; font-weight: 600; }
+.event-contact-fields p { margin: 0 0 12px; }
+.event-contact { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; overflow-wrap: anywhere; }
+.event-contact h2 { width: 100%; margin: 0; font-size: .95rem; }
+.event-flyer { grid-column: 1 / -1; display: block; width: auto; max-width: 100%; max-height: 560px; margin-block: 12px; border-radius: 8px; }
+#event-flyer-preview { max-height: 200px; }
+.event-flyer[hidden], #clear-event-flyer[hidden] { display: none; }
 .event-description { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 18px; font-size: .9rem; }
 .checkin-label { display: flex; align-items: center; gap: 8px; white-space: nowrap; cursor: pointer; }
 .profile-heading { display: flex; align-items: center; gap: 18px; }
@@ -557,7 +566,9 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 .user-role-choice small { display: block; margin-top: 4px; font-size: .75rem; }
 .user-role-choice.is-included { background: var(--surface-2); color: var(--muted); cursor: default; }
 @media (max-width: 600px) { .user-role-options { grid-template-columns: 1fr; } }
-.staff-login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.staff-login-page { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+.staff-login { flex: 1; display: grid; place-items: center; padding: 24px; }
+.staff-attribution { margin-block-start: auto; padding: 10px clamp(16px, 3vw, 32px); text-align: end; color: var(--muted); font-size: .75rem; }
 .staff-login > form { width: 100%; max-width: 440px; }
 .staff-login h1 { margin-bottom: 12px; }
 
@@ -635,3 +646,304 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 .designer-insert-toolbar #add-field-group svg, .designer-insert-toolbar #add-address svg { width: 22px; height: 22px; }
 @media (max-width: 600px) { .field-group-picker { grid-template-columns: 1fr; } .field-group-dialog { padding: 18px; } .field-group-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } .field-group-option { padding: 10px; } }
 @media (max-width: 600px) { .topbar .demo-role-form select { width: 135px; } .topbar-title .breadcrumb { display: none; } }
+
+/* Applicant entry and its configuration preview share the same layout. */
+.applicant-portal-page { display: flex; flex-direction: column; min-block-size: 100vh; min-block-size: 100svh; }
+.applicant-entry { width: 100%; max-width: 1120px; margin: clamp(20px, 8vh, 96px) auto; padding: 0 20px; }
+.applicant-portal-page > .applicant-entry:has(> .applicant-stage:is([data-appearance="trendy"], [data-appearance="contemporary"])) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+}
+.applicant-portal-page .applicant-stage:is([data-appearance="trendy"], [data-appearance="contemporary"]) {
+    flex: 1 0 auto;
+    border: 0;
+    border-radius: 0;
+}
+.applicant-portal-page .applicant-stage:is([data-appearance="contemporary"], [data-appearance="trendy"][data-screen="register"]) { align-content: start; }
+.applicant-portal-page .applicant-stage[data-appearance="trendy"]:not([data-screen="register"]) > .applicant-cover { grid-area: 1 / 1 / 2 / 2; }
+.applicant-portal-page .applicant-stage[data-appearance="trendy"]:not([data-screen="register"]) > .applicant-credentials { align-items: center; }
+.applicant-portal-page .applicant-stage[data-appearance="trendy"]:not([data-screen="register"]) > .applicant-credentials > * { max-inline-size: 430px; }
+.applicant-portal-page.has-panoramic-cover { isolation: isolate; background: #fff; }
+.applicant-page-cover { --applicant-photo-brightness: .40; position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.has-panoramic-cover .applicant-entry { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; margin-block: 0; padding-block: clamp(20px, 5vh, 64px); }
+.has-panoramic-cover .applicant-stage[data-appearance="panorama"] { border: 0; background: transparent; }
+.has-panoramic-cover :is(.applicant-welcome, .applicant-attribution) { color: #fff; }
+.applicant-stage { container: applicant-stage / inline-size; position: relative; isolation: isolate; display: grid; grid-template-columns: var(--applicant-columns, minmax(0, 1.15fr) minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: var(--surface); }
+.applicant-welcome { isolation: isolate; position: relative; display: flex; min-height: 320px; flex-direction: column; gap: 32px; justify-content: space-between; padding: clamp(20px, 4vw, 48px); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.applicant-cover { position: absolute; z-index: -1; grid-area: 1 / 1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.applicant-stage:has(.applicant-cover:not([hidden])) .applicant-welcome { background: transparent; }
+.applicant-stage[data-appearance="trendy"]:has(.applicant-cover:not([hidden])) .applicant-welcome-copy { background-color: var(--applicant-welcome-fill, var(--surface)); padding: 14px; border-radius: 10px; align-self: center; }
+.applicant-stage[data-appearance="panorama"] { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--bg) 70%); }
+.applicant-stage[data-appearance="panorama"] .applicant-cover { --applicant-photo-brightness: .40; grid-area: auto; }
+.applicant-stage[data-appearance="panorama"] .applicant-welcome { background: transparent; justify-content: center; }
+.applicant-stage:is([data-appearance="panorama"], [data-appearance="contemporary"]):has(.applicant-cover:not([hidden])) .applicant-welcome-copy { color: var(--applicant-welcome-ink, #fff); }
+.applicant-stage .applicant-welcome { gap: 18px; align-items: stretch; }
+.applicant-stage .applicant-welcome-brand { justify-content: center; }
+.applicant-stage .applicant-welcome-copy { text-align: center; }
+.applicant-stage[data-appearance="panorama"] .applicant-credentials { align-self: center; margin: clamp(12px, 3vw, 32px); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 10px 28px #0d142124; }
+.applicant-stage.is-compact[data-appearance="panorama"] .applicant-credentials { margin-top: 0; }
+.applicant-stage[data-appearance="trendy"] { --applicant-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.applicant-stage[data-appearance="trendy"] .applicant-welcome { justify-content: center; gap: 16px; }
+.applicant-stage[data-appearance="trendy"] .applicant-welcome-copy { align-self: center; }
+.applicant-stage[data-appearance="trendy"] .applicant-credentials { background: var(--surface); }
+.applicant-stage[data-appearance="contemporary"] { --applicant-columns: minmax(0, 1fr); background: var(--bg); }
+.applicant-stage[data-appearance="contemporary"] .applicant-cover { --applicant-photo-brightness: .44; grid-area: auto; }
+:is(.applicant-portal-page, .applicant-monitor) .applicant-stage[data-appearance="trendy"][data-form-translucent] > .applicant-cover { grid-area: auto; }
+.applicant-stage:has(> .applicant-cover:not([hidden])) { background: #fff; }
+:is(.applicant-cover, .applicant-page-cover) {
+    filter: brightness(var(--applicant-photo-brightness, 1)) saturate(calc(1 - var(--applicant-background-lighting, 0) * .009));
+    opacity: calc(1 - var(--applicant-background-lighting, 0) * .009);
+}
+:is(.has-panoramic-cover, .applicant-stage:is([data-appearance="panorama"], [data-appearance="contemporary"]):has(> .applicant-cover:not([hidden]))):not([data-light-photo]) {
+    --applicant-copy-shade: rgb(0 0 0 / calc(var(--applicant-background-lighting, 0) * .011));
+}
+.has-panoramic-cover .applicant-attribution { background-color: var(--applicant-copy-shade, transparent); }
+.applicant-welcome-copy {
+    color: var(--applicant-welcome-ink, inherit);
+    background-color: var(--applicant-welcome-fill, var(--applicant-copy-shade, transparent));
+    border-radius: 8px;
+    box-shadow: 0 0 0 6px var(--applicant-welcome-fill, var(--applicant-copy-shade, transparent));
+}
+.applicant-welcome-copy[data-welcome-background="custom"] {
+    --applicant-welcome-fill: color-mix(in srgb, var(--applicant-welcome-color), transparent calc(var(--applicant-welcome-transparency, 0) * 1%));
+    --applicant-welcome-ink: var(--applicant-welcome-text);
+}
+.applicant-welcome-copy[data-welcome-background="transparent"] { --applicant-welcome-fill: transparent; }
+.has-panoramic-cover[data-light-photo] :is(.applicant-welcome, .applicant-attribution),
+.applicant-stage[data-light-photo]:is([data-appearance="panorama"], [data-appearance="contemporary"]):has(> .applicant-cover:not([hidden])) .applicant-welcome-copy { color: var(--applicant-welcome-ink, #161d26); }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome { min-height: 0; padding: 0; background: transparent; gap: 14px; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-brand { display: flex; justify-content: flex-start; min-block-size: 56px; background: color-mix(in srgb, transparent, var(--applicant-banner-color, var(--accent)) calc(var(--applicant-banner-opacity, 100) * 1%)); color: var(--applicant-banner-text, var(--accent-contrast)); border-bottom: 1px solid color-mix(in srgb, transparent, var(--border) calc(var(--applicant-banner-opacity, 100) * 1%)); padding: 12px clamp(16px, 4vw, 36px); }
+.applicant-stage[data-appearance="contemporary"][data-hide-banner] .applicant-welcome-brand,
+.applicant-stage[data-appearance="contemporary"][data-hide-banner][data-screen="register"] .applicant-welcome { display: none; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-brand img { object-position: left center; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-brand[data-banner-logo-alignment="center"] { justify-content: center; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-brand[data-banner-logo-alignment="center"] img { object-position: center; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-brand[data-banner-logo-alignment="right"] { justify-content: flex-end; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-brand[data-banner-logo-alignment="right"] img { object-position: right center; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-copy { text-align: center; padding: clamp(16px, 4vw, 32px) 16px 12px; }
+.applicant-stage[data-appearance="contemporary"] .applicant-welcome-title { font-size: clamp(1.25rem, 2.6vw, 2rem); }
+.applicant-stage[data-appearance="contemporary"] .applicant-credentials { justify-self: center; align-items: center; width: min(calc(100% - 32px), 430px); margin: 0 0 clamp(16px, 4vw, 36px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px #0d142124; padding: clamp(18px, 3vw, 30px); }
+.applicant-stage[data-appearance="contemporary"]:not([data-screen="register"]) .applicant-credentials { margin-block-start: clamp(20px, 3vw, 32px); }
+.applicant-stage[data-appearance="contemporary"] .applicant-entry-links { justify-items: center; }
+.applicant-campus { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-weight: 700; }
+.applicant-campus img { display: block; width: min(var(--college-logo-width, 180px), 100%); height: var(--college-logo-height, 64px); object-fit: contain; object-position: center; }
+.applicant-stage {
+    --applicant-logo-lower: min(var(--applicant-logo-size), 50);
+    --applicant-logo-upper: max(0, var(--applicant-logo-size) - 50);
+}
+.applicant-stage[data-appearance="panorama"] {
+    --college-logo-width: calc(160px + var(--applicant-logo-lower) * 1.6px + var(--applicant-logo-upper) * 4px);
+    --college-logo-height: calc(60px + var(--applicant-logo-lower) * .64px + var(--applicant-logo-upper) * 3.24px);
+}
+.applicant-stage[data-appearance="trendy"] {
+    --college-logo-width: calc(200px + var(--applicant-logo-lower) * 2.4px + var(--applicant-logo-upper) * 3.8px);
+    --college-logo-height: calc(90px + var(--applicant-logo-lower) * 1.08px + var(--applicant-logo-upper) * 3.72px);
+}
+.applicant-stage[data-appearance="contemporary"] { --college-logo-width: 120px; --college-logo-height: 44px; }
+.applicant-inspector-fields > :is(.applicant-image-field, .applicant-lighting) { margin: 0; }
+.applicant-lighting-label { display: flex; justify-content: space-between; gap: 8px; }
+.applicant-lighting output { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.applicant-lighting input[type="range"] { display: block; width: 100%; min-height: 24px; margin: 0 0 4px; accent-color: var(--accent); }
+.applicant-lighting input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.applicant-banner-settings { grid-column: 1 / -1; min-inline-size: 0; margin: 0; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: 10px; }
+.applicant-banner-settings legend { padding-inline: 6px; font-weight: 650; }
+.applicant-banner-settings .field { margin: 0; }
+.applicant-banner-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px 20px; }
+.applicant-banner-column { display: grid; grid-template-rows: subgrid; grid-row: span 2; justify-items: start; }
+.applicant-inspector .applicant-banner-column .check { display: inline-flex; align-self: center; align-items: center; gap: 6px; margin: 0; }
+.applicant-banner-settings select { min-inline-size: 120px; }
+.applicant-banner-settings .applicant-transparency { margin-top: 0; }
+.applicant-inspector input[type="color"] { display: block; width: 64px; height: 42px; padding: 6px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); cursor: pointer; }
+.applicant-campus:has(img:not([hidden])) span, .applicant-campus:not(:has(img:not([hidden]), span)) { display: none; }
+.applicant-attribution { display: flex; align-items: center; justify-content: center; gap: 6px; margin-block-start: auto; padding: 12px; color: var(--muted); font-size: .72rem; }
+.applicant-product-mark { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.applicant-welcome-title { font-size: clamp(1.5rem, 3vw, 2.8rem); font-weight: 700; line-height: 1.12; margin: 8px 0; overflow-wrap: anywhere; }
+.applicant-welcome-copy :is(.applicant-welcome-title, .applicant-welcome-intro) { color: var(--applicant-welcome-font-color, inherit); }
+.applicant-welcome-intro { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.applicant-credentials { min-width: 0; padding: clamp(20px, 4vw, 44px); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; overflow-wrap: anywhere; }
+.applicant-stage[data-appearance] .applicant-credentials[data-custom-form-background] {
+    background: color-mix(in srgb, var(--applicant-form-color), transparent calc(var(--applicant-form-transparency, 0) * 1%));
+    color: var(--applicant-form-text);
+}
+.applicant-credentials[data-custom-form-background] :is(.applicant-entry-links a:not(.btn), .applicant-back, .applicant-create-link) { color: inherit; }
+.applicant-credentials[data-custom-form-background] .applicant-create-link { border-color: currentColor; background: transparent; }
+.applicant-credentials[data-custom-form-background] .applicant-create-link:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.applicant-credentials :is(h1, h2) { margin: 0; font-size: clamp(1.25rem, 2vw, 1.8rem); }
+.applicant-signin-heading { align-self: center; text-align: center; }
+.applicant-form-fields { display: grid; width: 100%; gap: 14px; }
+.applicant-stage[data-screen="register"] { grid-template-columns: minmax(0, 1fr); }
+.applicant-stage[data-screen="register"] .applicant-welcome { min-height: 0; padding: 22px; }
+.applicant-stage[data-screen="register"] .applicant-welcome-copy { display: none; }
+.applicant-stage[data-screen="register"] .applicant-campus img { max-height: 60px; }
+.applicant-stage[data-screen="register"] .applicant-credentials {
+    justify-self: center;
+    width: min(calc(100% - 32px), 780px);
+    margin: 0 16px 24px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background-color: var(--surface);
+}
+.applicant-registration { display: grid; gap: 24px; width: 100%; }
+.applicant-registration fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.applicant-registration legend { padding: 0; margin-bottom: 12px; font-size: 1.05rem; font-weight: 700; }
+.applicant-registration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 12px 16px; }
+.applicant-registration-grid[hidden] { display: none; }
+.applicant-registration-grid .field { margin: 0; }
+.applicant-registration-wide { grid-column: 1 / -1; }
+.applicant-registration-optout { display: flex; align-items: center; align-self: end; gap: 8px; min-height: 42px; margin: 0; }
+.applicant-registration .postal-search:has(> button[hidden]) > input { padding: 9px 12px; }
+.applicant-registration .postal-feedback:not(:has(.postal-status:not(:empty), .postal-options:not([hidden]))) { display: none; }
+.applicant-password-field { display: flex; align-items: center; gap: 8px; }
+.applicant-password-field input { min-width: 0; }
+.applicant-registration > .btn { justify-self: start; }
+.applicant-event { margin-block: 12px; padding: clamp(16px, 4vw, 32px); }
+.applicant-signin-actions { container: applicant-signin-actions / inline-size; display: flex; gap: 8px; width: 100%; }
+.applicant-signin-actions .btn { flex: 1 1 0; min-inline-size: 0; text-align: center; }
+.applicant-signin-actions .applicant-google { min-inline-size: max-content; padding-inline: 10px; white-space: nowrap; background: #fff; border-color: #747775; color: #1f1f1f; }
+.applicant-signin-actions .applicant-google:hover { background: #f2f2f2; }
+.applicant-google img { flex: none; object-fit: contain; }
+.applicant-google-label-compact { display: none; }
+@container applicant-signin-actions (max-width: 300px) {
+    .applicant-google-label { display: none; }
+    .applicant-google-label-compact { display: inline; }
+}
+.applicant-recruitment { display: grid; gap: 8px; width: 100%; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.applicant-recruitment p { margin: 0 0 2px; font-size: .8rem; color: inherit; }
+.applicant-recruitment-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-size: .85rem; font-weight: 600; text-decoration: none; }
+.applicant-recruitment-card:hover, .applicant-recruitment-card:focus-visible { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.applicant-recruitment-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.applicant-recruitment-icon .icon { width: 16px; height: 16px; }
+.form-editor[data-fixed-fields="true"] .builder-canvas-area { grid-column: 1 / -1; }
+.form-editor[data-fixed-fields="true"] .designer-insert-toolbar { display: none; }
+.applicant-registration-color-control { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: .85rem; }
+.applicant-registration-color-control[hidden] { display: none; }
+.applicant-registration-color-control input[type="color"] { width: 44px; height: 40px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); cursor: pointer; }
+.applicant-monitor .applicant-stage[data-screen="register"] { overflow: clip; }
+.applicant-registration-overlay { position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; transition: background-color .15s ease; }
+.applicant-registration-overlay-actions { position: sticky; inset-block-start: calc(50% - 1.25rem); display: flex; justify-content: center; align-items: center; min-block-size: 2.5rem; padding-inline: 12px; }
+.applicant-registration-dialog { width: min(1180px, calc(100vw - 24px)); height: calc(100dvh - 32px); max-height: none; padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
+.applicant-registration-dialog[open] { overflow: hidden; }
+.applicant-registration-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.applicant-registration-fallback-close { position: absolute; inset: 12px 16px auto auto; }
+.applicant-registration-fallback-close[hidden] { display: none; }
+.applicant-registration-dialog iframe { display: block; width: 100%; height: 100%; border: 0; }
+.applicant-registration-embedded .form-design-inline { max-width: none; }
+.applicant-registration-embedded .designer-command-bar { top: 0; padding: 12px 16px; margin: 0; background: var(--surface); }
+.applicant-registration-editor-intro { max-width: 922px; margin: 0 auto; padding: 12px 16px; }
+.applicant-registration-embedded .form-design-inline .form-editor { grid-template-columns: minmax(0, 890px); padding: 0 16px 16px; }
+@media (max-width: 650px) {
+    .applicant-registration-embedded .designer-command-bar { gap: 8px; }
+    .applicant-registration-embedded .designer-command-bar > div:first-child { display: block; }
+    .applicant-registration-embedded .builder-top-actions { flex-wrap: wrap; }
+    .applicant-registration-embedded .builder-top-actions .btn { white-space: nowrap; }
+}
+.applicant-registration-overlay .btn { display: inline-flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .15s ease; }
+.applicant-credentials:hover > .applicant-registration-overlay,
+.applicant-registration-overlay:has(.btn:focus-visible) { background-color: rgb(0 0 0 / 35%); }
+.applicant-credentials:hover > .applicant-registration-overlay .btn,
+.applicant-registration-overlay .btn:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .applicant-registration-overlay .btn { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: reduce) { .applicant-registration-overlay, .applicant-registration-overlay .btn { transition: none; } }
+.applicant-stage.is-compact .applicant-registration-grid { grid-template-columns: 1fr; }
+@media (max-width: 640px) { .applicant-registration-grid { grid-template-columns: 1fr; } }
+.applicant-entry-links { display: grid; justify-items: start; gap: 10px; width: 100%; }
+.applicant-create-link { justify-self: stretch; text-align: center; border-color: var(--accent); color: var(--accent); }
+.applicant-create-link:hover { background: var(--accent-soft); }
+.applicant-back { display: inline-block; }
+.applicant-editor-flow { display: grid; gap: 24px; }
+.applicant-canvas { min-width: 0; }
+.applicant-canvas-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 auto 14px; max-width: 1020px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.applicant-screen-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.applicant-screen-tabs label { cursor: pointer; }
+.applicant-screen-tabs span { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--muted); font-size: .88rem; font-weight: 650; }
+.applicant-screen-tabs label:hover span { color: var(--text); }
+.applicant-screen-tabs input:checked + span { border-color: var(--accent); color: var(--accent); }
+.applicant-screen-tabs input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.applicant-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
+.applicant-canvas-bar select, .applicant-canvas-bar .btn { width: auto; max-width: 100%; min-height: 40px; margin: 0; }
+.applicant-canvas-bar .btn { display: inline-flex; align-items: center; }
+@media (max-width: 650px) { .applicant-preview-controls { margin-inline-start: 0; } }
+.applicant-monitor { container-type: inline-size; width: min(100%, 1020px); margin-inline: auto; background: #191c24; border-radius: 22px; padding: clamp(8px, 1.4vw, 16px); box-shadow: 0 12px 32px #10172423; }
+.applicant-monitor.is-mobile { max-width: 410px; }
+.applicant-monitor:not(.is-mobile)::after { content: ''; display: block; height: 6px; width: 42%; margin: 10px auto -5px; background: #5c6270; border-radius: 5px; }
+:root[data-theme="dark"] .applicant-monitor {
+    background: linear-gradient(155deg, var(--surface-2), var(--bg) 85%);
+    box-shadow: 0 10px 26px rgb(0 0 0 / 22%), inset 0 0 0 1px color-mix(in srgb, var(--text) 11%, transparent);
+}
+:root[data-theme="dark"] .applicant-monitor:not(.is-mobile)::after {
+    width: 32%;
+    background: linear-gradient(90deg, transparent, var(--border) 24% 76%, transparent) center / 100% 3px no-repeat;
+}
+.applicant-monitor-toolbar { display: flex; align-items: center; padding: 5px 12px; min-height: 40px; background: var(--surface-2); border-radius: 9px 9px 0 0; }
+.applicant-monitor-toolbar .applicant-edit-target { color: var(--muted); font-size: .84rem; }
+.applicant-preview-viewport { block-size: clamp(480px, 47vw, 600px); overflow: auto; border-radius: 0 0 9px 9px; background: var(--bg); overflow-anchor: none; }
+.applicant-monitor .applicant-stage { min-block-size: 100%; border: 0; border-radius: 0; }
+#applicant-editor { overflow-anchor: none; }
+.applicant-monitor [data-applicant-region] { position: relative; }
+.applicant-monitor [data-applicant-region]::after { position: absolute; inset: 6px; content: ''; border: 2px solid transparent; border-radius: 8px; pointer-events: none; z-index: 1; }
+.applicant-monitor [data-applicant-region]:hover:not(:has([data-applicant-region]:hover))::after { border-color: var(--border); }
+.applicant-monitor [data-applicant-region].is-editing::after { border-color: var(--accent); }
+.applicant-stage [hidden], .applicant-inspector [hidden] { display: none; }
+.applicant-inspector { padding: clamp(16px, 3vw, 26px); }
+.applicant-inspector-head { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.applicant-inspector-head h3 { margin: 0; }
+:is(.applicant-inspector, .applicant-canvas-bar) :is(input[type="text"], textarea, select),
+#applicant-editor .applicant-image-field input[type="file"] {
+    min-height: 42px;
+    border-radius: 9px;
+    background: var(--surface-2);
+    color: var(--text);
+}
+.applicant-inspector :is(input[type="text"], textarea) { display: block; width: 100%; padding: 10px 12px; }
+.applicant-inspector textarea { min-height: 108px; resize: vertical; }
+.applicant-inspector .field label { margin-bottom: 8px; }
+.applicant-welcome-colors { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px 20px; }
+.applicant-background-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.applicant-inspector .applicant-background-controls .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.applicant-transparency { width: min(100%, 240px); margin-top: 10px; }
+.applicant-background-controls .applicant-transparency { margin-top: 0; }
+.applicant-transparency .applicant-lighting-label label { margin: 0; }
+.applicant-transparency output { font-variant-numeric: tabular-nums; color: var(--muted); }
+.applicant-transparency input[type="range"] { display: block; width: 100%; min-height: 24px; margin: 0; accent-color: var(--accent); }
+.applicant-registration-color-control .applicant-transparency { width: 165px; max-width: 100%; }
+.applicant-welcome-background-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.applicant-inspector .applicant-welcome-background-controls .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.applicant-google-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.applicant-inspector .applicant-google-controls .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.applicant-google-controls .check:has(input:disabled) { color: var(--muted); }
+:is(.applicant-inspector, .applicant-canvas-bar) :is(input[type="text"], textarea, select, input[type="file"]):focus-visible {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.applicant-inspector-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin-top: 18px; }
+.applicant-inspector-fields .field:has(textarea), .applicant-inspector-fields > p { grid-column: 1 / -1; }
+.applicant-image-field .applicant-image-thumbnail { width: 120px; max-width: 100%; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
+.applicant-image-thumbnail img { min-width: 0; min-height: 0; }
+.applicant-image-field[data-applicant-image-field="background"] .applicant-image-thumbnail img { object-fit: cover; border-radius: 5px; }
+.applicant-image-field [data-applicant-image-status]:empty { display: none; }
+.applicant-edit-target:not(.btn) { appearance: none; background: transparent; border: 1px dashed transparent; color: inherit; font: inherit; text-align: inherit; padding: 2px 4px; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; }
+.applicant-edit-target:hover, .applicant-edit-target.is-selected { border-color: var(--accent); }
+.applicant-field-placeholder { height: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.applicant-stage.is-compact { max-width: 400px; margin-inline: auto; grid-template-columns: 1fr; }
+@container (max-width: 540px) { .applicant-stage { grid-template-columns: 1fr; } }
+@container applicant-stage (max-width: 640px) {
+    .applicant-stage:not([data-appearance="contemporary"]) .applicant-welcome { min-height: 0; padding: 18px 16px; gap: 12px; }
+    .applicant-stage:not([data-appearance="contemporary"]) .applicant-welcome-brand img { width: min(100%, var(--college-logo-width), 170px); max-height: 105px; }
+    .applicant-stage:not([data-appearance="contemporary"]) .applicant-welcome-copy { padding: 8px; }
+    .applicant-stage[data-appearance] .applicant-welcome-title { margin-block: 4px 6px; font-size: 1.4rem; }
+    .applicant-welcome-intro { font-size: .875rem; line-height: 1.45; }
+    .applicant-stage[data-screen="register"] .applicant-welcome-brand img { max-height: 60px; }
+}
+@media (max-width: 650px) { .applicant-inspector-fields { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .applicant-entry .applicant-stage { grid-template-columns: 1fr; } }
+
+.scholarship-sample-details { display: grid; gap: 14px; margin-top: 12px; }
+.scholarship-sample-details dt { font-weight: 650; }
+.scholarship-sample-details dd { color: var(--muted); margin: 3px 0 0; }
+.scholarship-sample-details h3 { margin: 0 0 6px; }
+.scholarship-sample-details p { max-width: 72ch; line-height: 1.65; }

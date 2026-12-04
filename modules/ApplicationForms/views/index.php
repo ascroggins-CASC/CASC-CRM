@@ -7,6 +7,7 @@ $editorModule = 'Admissions';
 $editorNameAtTop = true;
 $editorHeading = 'Build a better first step.';
 $editorRoute = 'application-form';
+$editorPortalPreviewUrl = page_url('application-form-preview', $id ?: 'general') . '&portal=1';
 $editorRecords = 'applications';
 $editorListNote = 'Shared choices are maintained by Admissions Admin. Select a validation list in a dropdown or single-choice field.';
 $editorTabs = null;

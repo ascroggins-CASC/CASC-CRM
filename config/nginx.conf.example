@@ -15,8 +15,8 @@ server {
     listen [::]:443 ssl;
     server_name crm.example.invalid;
 
-    ssl_certificate     /etc/ssl/best-crm/fullchain.pem;
-    ssl_certificate_key /etc/ssl/best-crm/privkey.pem;
+    ssl_certificate     /etc/ssl/cocampus/fullchain.pem;
+    ssl_certificate_key /etc/ssl/cocampus/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
 
     if ($host != $server_name) { return 421; }
@@ -26,7 +26,7 @@ server {
     # allow 192.0.2.0/24; # Replace with the actual staff or VPN network.
     deny all;
 
-    root /var/www/best-crm/public;
+    root /var/www/cocampus/public;
     autoindex off;
     disable_symlinks on from=$document_root;
     client_max_body_size 8m;
@@ -49,7 +49,7 @@ server {
         include /etc/nginx/fastcgi.conf;
         fastcgi_param HTTP_PROXY "";
         fastcgi_cache off;
-        fastcgi_pass unix:/run/php/best-crm.sock;
+        fastcgi_pass unix:/run/php/cocampus.sock;
     }
 
     location ~ ^/static/.+\.(?:css|js|svg|png|jpe?g|gif|webp|ico|woff2?)$ {

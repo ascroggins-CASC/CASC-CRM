@@ -6,7 +6,7 @@ function field(text,key){const m=text.match(new RegExp('name="'+key+'" value="([
 async function token(){return field((await request('?page=work')).text,'csrf');}
 async function role(value){assert.equal((await request('?page=work',{action:'demo-role',role:value,csrf:await token()})).status,303);}
 (async()=>{
-    await role('admin');const config=await request('?page=crm-config');
+    await role('admin');const config=await request('?page=crm-config&tab=modules');
     const enabled=new URLSearchParams({action:'save-crm-config',csrf:await token(),module_revision:field(config.text,'module_revision')});['admissions','recruitment','scholarships','employment'].forEach(x=>enabled.append('enabled[]',x));assert.equal((await request('?page=crm-config',enabled)).status,303);
     for(const [prefix,admin] of [['scholarship','scholarships_admin'],['employment','employment_admin']]){
         for(const candidate of ['admissions_admin','recruitment_admin','scholarships','employment',admin,'admin']){
@@ -24,7 +24,7 @@ async function role(value){assert.equal((await request('?page=work',{action:'dem
         assert.equal((await request('?page='+prefix+'-forms',{action:'delete-form',csrf:await token(),form_id:id,revision:'2'})).status,303);
         assert.equal((await request(url.search)).status,404);
     }
-    const current=await request('?page=crm-config');const restore=new URLSearchParams({action:'save-crm-config',csrf:await token(),module_revision:field(current.text,'module_revision')});['admissions','recruitment','scholarships'].forEach(x=>restore.append('enabled[]',x));assert.equal((await request('?page=crm-config',restore)).status,303);
+    const current=await request('?page=crm-config&tab=modules');const restore=new URLSearchParams({action:'save-crm-config',csrf:await token(),module_revision:field(current.text,'module_revision')});['admissions','recruitment','scholarships'].forEach(x=>restore.append('enabled[]',x));assert.equal((await request('?page=crm-config',restore)).status,303);
     assert.equal((await request('?page=employment-forms')).status,403);
     console.log('Additional module form HTTP passed: navigation, module admins, CSRF, create/edit/preview/delete, stale writes, module isolation and toggles.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

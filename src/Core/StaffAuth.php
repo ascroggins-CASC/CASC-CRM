@@ -16,7 +16,10 @@ final class StaffAuth
         $directory = dirname(StaffUsers::path()) . '/staff-sessions-' . substr(hash('sha256', StaffUsers::path()), 0, 12);
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) { throw new \RuntimeException('Sign-in sessions are unavailable.', 503); }
         session_save_path($directory);
-        session_name('best_crm_staff');
+        // Staff sessions created before the rename can contain in-progress records.
+        $cookie = 'cocampus_staff';
+        $legacyCookie = 'best_crm_staff';
+        session_name(!isset($_COOKIE[$cookie]) && isset($_COOKIE[$legacyCookie]) ? $legacyCookie : $cookie);
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
         ini_set('session.gc_maxlifetime', '43200');

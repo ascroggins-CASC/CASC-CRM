@@ -13,6 +13,13 @@ if ($canView('admissions')) {
 <div class="profile-grid">
     <?php if ($canView('employment')): ?><section class="card employment-empty"><h2>Employment Outcomes</h2><p class="muted">Employment and follow-up records will use this CRM person's identity after durable storage is connected.</p><a href="<?= e(page_url('employment')) ?>">Open Employment Outcomes</a></section><?php endif; ?>
     <section class="card"><div class="card-head"><h2>Contact information</h2></div><dl class="contact-details"><dt>Email</dt><dd><?= e($person['email']) ?></dd><?php if ($canView('admissions')): ?>
+<?php if (isset($person['applicant_profile'])): $profile = $person['applicant_profile']; ?>
+<dt>Birth date</dt><dd><?= e($profile['birth_date']) ?></dd>
+<dt>Mobile phone</dt><dd><?= e($profile['mobile']) ?><?= $profile['no_sms'] ? ' · Do not send text messages' : '' ?></dd>
+<dt>Mailing address</dt><dd><?= e($profile['address']) ?><br>
+<?php if ($profile['address_2'] !== ''): ?><?= e($profile['address_2']) ?><br><?php endif; ?>
+<?= e(trim(implode(' ', [$profile['city'], $profile['province'], $profile['postal_code']]))) ?><br><?= e($profile['country']) ?></dd>
+<?php endif; ?>
 <dt>Colleague ID</dt><dd><?php if ($identityUnavailable): ?>Unavailable; contact an administrator.<?php elseif ($externalIdentities === []): ?>Not linked<?php else: ?><?php foreach ($externalIdentities as $external): ?><span class="block"><?= e($external['institutionPersonId']) ?> <span class="muted small">(<?= e($external['connection']) ?>)</span></span><?php endforeach; ?><?php endif; ?></dd>
 <?php endif; ?><dt>School</dt><dd><?= e($person['school']) ?></dd><dt>Assigned staff</dt><dd><?= e($person['owner']) ?></dd><dt>Entry term</dt><dd><?= e($person['term']) ?></dd></dl><div class="profile-note"><h2>Staff note</h2><p class="muted"><?= e($person['note']) ?></p></div></section>
     <div class="profile-sections">

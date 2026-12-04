@@ -73,6 +73,33 @@ final class CustomPostalProviders
             $key=trim($city).'|'.strtoupper($state);if(isset($seen[$key]))continue;$seen[$key]=true;$places[]=['city'=>trim($city),'state'=>strtoupper($state),'stateName'=>trim($name)];
         }return $places;
     }
+    public static function lookupRequest(array $input, bool $testing = false): array
+    {
+        $settings = PostalLookup::settings();
+        if (!$settings['enabled'] && !$testing) {
+            throw new \RuntimeException('Postal lookup is disabled. Enter the address manually.', 422);
+        }
+        if (!is_string($input['revision'] ?? null) || (string) $settings['revision'] !== $input['revision']) {
+            throw new \RuntimeException('Postal settings changed. Refresh this page.', 409);
+        }
+        $providerId = $testing ? ($input['provider'] ?? $settings['provider']) : $settings['provider'];
+        if (!is_string($providerId) || !isset($settings['providers'][$providerId])) {
+            throw new \RuntimeException('Choose a saved custom provider.', 422);
+        }
+        if (($input['country'] ?? '') !== 'US' || !is_string($input['zip'] ?? null)
+            || !preg_match('/\A[0-9]{5}(?:-[0-9]{4})?\z/', $input['zip'])) {
+            throw new \RuntimeException('Use a U.S. ZIP code.', 422);
+        }
+        $now = time();
+        $rate = $_SESSION['postal_lookup_rate'] ?? ['at' => $now, 'count' => 0];
+        if ($now - $rate['at'] >= 60) { $rate = ['at' => $now, 'count' => 0]; }
+        if ($rate['count'] >= 30) { throw new \RuntimeException('Wait a minute or enter the address manually.', 429); }
+        $rate['count']++;
+        $_SESSION['postal_lookup_rate'] = $rate;
+        session_write_close();
+        return self::lookup($settings['providers'][$providerId], $input['zip']);
+    }
+
     public static function lookup(array $provider,string $zip,?callable $transport=null,?callable $resolve=null): array
     {
         if(!preg_match('/^\d{5}(?:-\d{4})?$/D',$zip))throw new \RuntimeException('Enter a five-digit U.S. ZIP or ZIP+4.',422);

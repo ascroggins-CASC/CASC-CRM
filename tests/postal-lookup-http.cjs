@@ -26,6 +26,16 @@ function schema(body){return JSON.parse(body.match(/<script[^>]*id="application-
     const formSaved=await request(route,{action:'save-form',csrf:await token(),revision:String(definition.revision),schema:JSON.stringify(definition)});assert.equal(formSaved.status,200,formSaved.body);
     const savedDefinition=schema((await request(route)).body);assert.deepEqual(savedDefinition.fields[0].postalLookup,definition.fields[0].postalLookup);
     const preview=await request('?page=application-form-preview&id='+id);assert.equal(preview.status,200);assert.match(preview.body,/data-postal-binding=/);assert.match(preview.body,/postal-lookup\.js/);assert.match(preview.body,/"enabled":true/);
+    const registration=await request('applicant.php?view=register');
+    assert.equal(registration.status,200);
+    assert.match(registration.body,/data-postal-scope/);
+    assert.match(registration.body,/data-postal-binding=[^>]+international/);
+    assert.match(registration.body,/"applicantRegistration":true/);
+    assert.match(registration.body,/"enabled":true/);
+    const lookup={action:'postal-lookup',zip:'10001',country:'US',csrf:field(registration.body,'csrf'),revision:'0'};
+    assert.equal((await request('applicant.php?view=register',{...lookup,csrf:'invalid'})).status,403);
+    assert.equal((await request('applicant.php',lookup)).status,403);
+    assert.equal((await request('applicant.php?view=register',lookup)).status,409);
     const bad=structuredClone(savedDefinition);bad.fields[0].postalLookup.state='missing';assert.equal((await request(route,{action:'save-form',csrf:await token(),revision:String(savedDefinition.revision),schema:JSON.stringify(bad)})).status,422);
     for(const value of ['admissions','recruitment_admin','employment_admin','scholarships_admin']){await role(value);assert.equal((await request('?page=api-config',settings)).status,403);}
     await role('admin');assert.equal((await request('?page=api-config',{...settings,postal_revision:newRevision,enabled:'0',csrf:await token()})).status,303);

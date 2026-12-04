@@ -30,9 +30,9 @@ function boot(text){return JSON.parse(text.match(/<script type="application\/jso
     const pause=await request(route,{action:'workflow-status',csrf:await token(),revision:String(data.revision),version:'1',enabled:'0'});assert.equal(pause.status,200,pause.text);assert.equal(boot((await request(route)).text).enabled,false);
     for(const value of ['admissions','recruitment_admin','recruitment','scholarships_admin','employment_admin']){await role(value);assert.equal((await request('?page=admissions-workflows')).status,403);assert.equal((await request(route,await payload('save-workflow'))).status,403);}
     await role('admin');assert.equal((await request('?page=admissions-workflow&id=missing')).status,404);
-    const settings=await request('?page=crm-config'),moduleRevision=settings.text.match(/name="module_revision" value="([^"]+)"/)[1];
+    const settings=await request('?page=crm-config&tab=modules'),moduleRevision=settings.text.match(/name="module_revision" value="([^"]+)"/)[1];
     assert.equal((await request('?page=crm-config',{action:'save-crm-config',csrf:await token(),module_revision:moduleRevision,'enabled[]':'recruitment'})).status,303);
     await role('admissions_admin');assert.equal((await request(route)).status,403);
-    await role('admin');const disabledSettings=await request('?page=crm-config');const params=new URLSearchParams({action:'save-crm-config',csrf:await token(),module_revision:disabledSettings.text.match(/name="module_revision" value="([^"]+)"/)[1]});for(const module of ['admissions','recruitment','scholarships'])params.append('enabled[]',module);assert.equal((await request('?page=crm-config',params)).status,303);
+    await role('admin');const disabledSettings=await request('?page=crm-config&tab=modules');const params=new URLSearchParams({action:'save-crm-config',csrf:await token(),module_revision:disabledSettings.text.match(/name="module_revision" value="([^"]+)"/)[1]});for(const module of ['admissions','recruitment','scholarships'])params.append('enabled[]',module);assert.equal((await request('?page=crm-config',params)).status,303);
     console.log('Workflow HTTP passed: admin scope, CSRF, source form, read-only tests, publication, stale revisions, application effects, escaped content, receipts and disabled-module denial.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

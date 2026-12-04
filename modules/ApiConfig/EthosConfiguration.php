@@ -27,7 +27,7 @@ final class EthosConfiguration
 
     private static function settings(string $connection = self::DEFAULT_CONNECTION): array
     {
-        if (!is_file(self::path($connection))) { return ['environment' => 'Best CRM TEST', 'region' => 'US', 'base_url' => 'https://integrate.elluciancloud.com', 'api_key' => '', 'versions' => ['academic-periods' => '16', 'academic-programs' => '15']]; }
+        if (!is_file(self::path($connection))) { return ['environment' => 'CoCampus TEST', 'region' => 'US', 'base_url' => 'https://integrate.elluciancloud.com', 'api_key' => '', 'versions' => ['academic-periods' => '16', 'academic-programs' => '15']]; }
         try { $data = json_decode((string) file_get_contents(self::path($connection)), true, 16, JSON_THROW_ON_ERROR); }
         catch (\JsonException) { throw new \RuntimeException('The private API configuration contains invalid JSON. Correct it locally before continuing.'); }
         if (!is_array($data)) { throw new \RuntimeException('The private API configuration is invalid.'); }
@@ -52,7 +52,7 @@ final class EthosConfiguration
         $environment = trim(is_string($input['environment'] ?? null) ? $input['environment'] : '');
         $key = is_string($input['api_key'] ?? null) ? $input['api_key'] : '';
         if ($key === '') { $key = $old['api_key'] ?? ''; }
-        if (strlen($environment) > 120 || !preg_match('/\bTEST\b/i', $environment) || preg_match('/\bPROD(?:UCTION)?\b/i', $environment)) { throw new \RuntimeException('Use a TEST environment label, such as Best CRM TEST.'); }
+        if (strlen($environment) > 120 || !preg_match('/\bTEST\b/i', $environment) || preg_match('/\bPROD(?:UCTION)?\b/i', $environment)) { throw new \RuntimeException('Use a TEST environment label, such as CoCampus TEST.'); }
         if (!is_string($key) || !preg_match('/^[A-Za-z0-9_-]{10,200}$/D', $key)) { throw new \RuntimeException('Enter a valid API key without Bearer or whitespace.'); }
         $name = trim(is_string($input['connection_name'] ?? null) ? $input['connection_name'] : ($old['connection_name'] ?? 'Ellucian Ethos'));
         $provider = $input['provider'] ?? $old['provider'] ?? 'ethos';

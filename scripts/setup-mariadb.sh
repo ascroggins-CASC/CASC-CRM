@@ -5,12 +5,12 @@ set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 export LC_ALL=C
 
-if ! id bestcrm >/dev/null 2>&1; then
-    echo 'Create the Linux bestcrm service account before initializing MariaDB.' >&2
+if ! id cocampus >/dev/null 2>&1; then
+    echo 'Create the Linux cocampus service account before initializing MariaDB.' >&2
     exit 1
 fi
 
-database=best_crm
+database=cocampus
 set -- "$root"/migrations/[0-9][0-9][0-9]_*.sql
 if [ ! -f "$1" ]; then
     echo 'No numbered CRM migrations were found. Setup stopped.' >&2
@@ -21,14 +21,14 @@ maria() {
     mariadb --protocol=socket --batch --skip-reconnect --skip-force "$@"
 }
 
-account_count=$(maria --skip-column-names -e "SELECT COUNT(*) FROM mysql.user WHERE User = 'bestcrm' AND Host = 'localhost'")
+account_count=$(maria --skip-column-names -e "SELECT COUNT(*) FROM mysql.user WHERE User = 'cocampus' AND Host = 'localhost'")
 if [ "$account_count" != 0 ]; then
-    echo 'The bestcrm MariaDB account already exists. Setup stopped.' >&2
+    echo 'The cocampus MariaDB account already exists. Setup stopped.' >&2
     exit 1
 fi
 
 # CREATE DATABASE fails if this is not an empty installation.
-maria -e 'CREATE DATABASE best_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+maria -e 'CREATE DATABASE cocampus CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
 
 for migration in "$@"; do
     echo "Applying ${migration##*/}"
@@ -39,8 +39,8 @@ for migration in "$@"; do
 done
 
 maria <<'SQL'
-CREATE USER 'bestcrm'@'localhost' IDENTIFIED VIA unix_socket;
-GRANT SELECT, INSERT, UPDATE, DELETE ON best_crm.* TO 'bestcrm'@'localhost';
+CREATE USER 'cocampus'@'localhost' IDENTIFIED VIA unix_socket;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cocampus.* TO 'cocampus'@'localhost';
 SQL
 
-echo 'MariaDB schema and local bestcrm database account are ready.'
+echo 'MariaDB schema and local cocampus database account are ready.'

@@ -1,4 +1,4 @@
-# The Best CRM — project instructions
+# CoCampus — project instructions
 
 This repository contains an in-house campus CRM.
 

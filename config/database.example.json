@@ -1,0 +1,5 @@
+{
+  "database": "cocampus",
+  "username": "cocampus",
+  "socket": "/run/mysqld/mysqld.sock"
+}

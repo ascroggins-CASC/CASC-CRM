@@ -6,7 +6,7 @@ async function request(route,body){const r=await fetch(base+route,{method:body?'
 function field(text,name){const m=text.match(new RegExp('name="'+name+'" value="([^"]*)"'));assert.ok(m,name);return m[1];}
 async function upload({bad=false,csrf,revision,remove=false}={}){
     const page=await request('?page=theme');const data=new URLSearchParams();
-    for(const [k,v] of Object.entries({action:'save-theme',csrf:csrf??field(page.text,'csrf'),theme_revision:revision??field(page.text,'theme_revision'),site_name:'The Best CRM',palette:'navy',privacy_email:''}))data.set(k,v);
+    for(const [k,v] of Object.entries({action:'save-theme',csrf:csrf??field(page.text,'csrf'),theme_revision:revision??field(page.text,'theme_revision'),site_name:'Example College CRM',palette:'navy',privacy_email:''}))data.set(k,v);
     if(remove){data.set('remove_favicon','1');data.set('remove_brand_icon','1');}
     else {
         // Exceeds PHP's in-memory request buffer, exercising temporary-file spillover.
@@ -17,12 +17,15 @@ async function upload({bad=false,csrf,revision,remove=false}={}){
     return request('?page=theme',data);
 }
 (async()=>{
-    let page=await request('?page=theme');assert.equal(page.status,200);assert.match(page.text,/data-icon-upload="favicon"/);
+    let page=await request('?page=theme');assert.equal(page.status,200);assert.match(page.text,/data-icon-upload="favicon"/);assert.match(page.text,/<label for="site-name">Campus name<\/label>/);assert.match(page.text,/name="site_name" value=""/);
     const oldRevision=field(page.text,'theme_revision');
     const denied=await upload({csrf:'invalid'});assert.equal(denied.status,403,denied.text.slice(0,500));
     assert.equal((await upload()).status,303);
     page=await request('?page=work');assert.match(page.text,/<link rel="icon" href="data:image\/png;base64,/);assert.match(page.text,/<img src="data:image\/png;base64,/);
+    assert.match(page.text,/>Example College CRM<\/span>/);
+    assert.match(page.text,/<footer class="staff-attribution">CoCampus<\/footer>/);
     const saved=fs.readFileSync(process.env.CRM_THEME_STORE,'utf8');
+    assert.equal(JSON.parse(saved).palette,'navy');
     assert.equal((await upload({bad:true})).status,422);assert.equal(fs.readFileSync(process.env.CRM_THEME_STORE,'utf8'),saved);
     assert.equal((await upload({revision:oldRevision})).status,409);
     page=await request('?page=work');

@@ -4,6 +4,7 @@
     if (!root) { return; }
     var schema = JSON.parse(document.getElementById('application-schema').textContent);
     var maxFields = Number(root.dataset.maxFields) || 200;
+    var fixedFields = root.dataset.fixedFields === 'true';
     schema.firstStep = schema.firstStep || 'Your details';
     var coreFields = JSON.parse(document.getElementById('form-core-fields').textContent);
     var coreFieldsById = new Map(coreFields.head.concat(coreFields.tail).map(function(field){return [field.id,field];}));
@@ -93,6 +94,7 @@
     var saveButton = document.getElementById('save-form');
     var previewDialog = document.getElementById('form-preview');
     var types = {text: 'Short text', textarea: 'Long text', email: 'Email', tel: 'Phone', date: 'Date', number: 'Number', select: 'Dropdown', radio: 'Single choice', checkbox: 'Checkbox', section: 'Section heading', step: 'New step'};
+    if (fixedFields) { types.password = 'Password'; }
     if(root.dataset.libraryEditor==='true')delete types.step;
 
     function el(tag, className, text) {
@@ -301,6 +303,7 @@
     function questionMove(index, direction, ranges, groups, groupEnd) {
         var fields = schema.fields;
         var field = fields[index];
+        if (fixedFields && (field.type === 'section' || fields[index + direction]?.type === 'section')) { return null; }
         var source = groupEnd === undefined ? ranges[index] : {start: index, end: groupEnd, count: groupEnd - index + 1};
         if (source.end - source.start + 1 !== source.count) { return null; }
         var neighbor = direction < 0 ? source.start - 1 : source.end + 1;
@@ -508,6 +511,7 @@
             if (!['section', 'step'].includes(field.type)) {
                 var columnActions = el('div', 'builder-column-actions');
                 var required = el('input'); required.type = 'checkbox'; required.checked = !!field.required;
+                required.disabled = fixedFields;
                 if (field.id === selected) { required.id = 'setting-required'; }
                 required.addEventListener('change', function () { field.required = required.checked; markChanged(); renderCanvas(); });
                 var requiredLabel = el('label', 'builder-required'); requiredLabel.append(required, document.createTextNode('Required Field?'));
@@ -547,7 +551,7 @@
                     if (field.showWhen) { nextField.showWhen = Object.assign({}, field.showWhen); }
                     schema.fields.splice(index + 1, 0, nextField); markChanged(); choose(nextField.id, true); announce('Column added. Edit the new question.');
                 });
-                if (!fieldGroup && !pairedColumns.has(field.id)) { layoutActions.appendChild(beside); }
+                if (!fixedFields && !fieldGroup && !pairedColumns.has(field.id)) { layoutActions.appendChild(beside); }
                 if (layoutActions.children.length) { columnActions.appendChild(layoutActions); }
                 card.appendChild(columnActions);
             }
@@ -588,6 +592,7 @@
                     }));
                 });
             }
+            if (!fixedFields) {
             tools.appendChild(tool('copy', 'Duplicate ' + field.label, !!field.fieldTemplate || schema.fields.length >= maxFields || (field.type === 'step' && schema.fields.filter(function (f) { return f.type === 'step'; }).length >= 9), function () {
                 var copy = JSON.parse(JSON.stringify(field)); copy.id = fieldId(); copy.label += ' (copy)'; schema.fields.splice(index + 1, 0, copy); markChanged(); choose(copy.id, true); announce('Field duplicated.');
             }));
@@ -597,6 +602,7 @@
                 schema.fields.splice(index, 1); selected = schema.fields[Math.min(index, schema.fields.length - 1)]?.id || null; markChanged(); renderCanvas(); renderSettings();
                 var target = selected ? settings.querySelector('input') : document.querySelector('[data-add-field]'); target.focus(); announce('Field removed from this form. Existing ' + recordLabel + ' keep their answers.');
             }));
+            }
             card.appendChild(select);
             if(!fieldGroup && field.fieldTemplate && groupCatalog[field.fieldTemplate.group])card.appendChild(el('span','builder-template-badge',groupCatalog[field.fieldTemplate.group].label+' · Reusable field'));
             if (inlineEditor && field.id === selected) { card.appendChild(settings); }
@@ -661,7 +667,7 @@
             var option=el('option','',types[key]+(['select','radio'].includes(key)?' (API lists supported)':''));
             option.value=key;option.selected=field.type===key;type.appendChild(option);
         });
-        type.disabled=!!templateDefinition && templateDefinition.allowedTypes.length===1;
+        type.disabled=fixedFields || (!!templateDefinition && templateDefinition.allowedTypes.length===1);
         type.addEventListener('change', function () {
             if(type.value==='address'){
                 type.value=field.type;
@@ -706,7 +712,7 @@
         }
         var help = el('textarea'); help.id = 'setting-help'; help.rows = 1; help.maxLength = 500; help.value = field.help;
         help.addEventListener('input', function () { field.help = help.value; markChanged(); renderCanvas(); }); settings.appendChild(setting('Help text', help));
-        if (['select', 'radio'].includes(field.type)) {
+        if (!fixedFields && ['select', 'radio'].includes(field.type)) {
             var source = el('select'); source.id = 'setting-choice-source';
             var manual = el('option', '', 'Custom choices for this field'); manual.value = ''; source.appendChild(manual);
             lists.filter(function(list){return !list.disabled || field.listId===list.id;}).sort(function(a,b){return a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true})||a.id.localeCompare(b.id);}).forEach(function (list) { var option = el('option', '', list.name + (list.source === 'api' ? ' - API' : ' - Custom') + (list.disabled ? ' - Disabled (existing use)' : '')); option.value = list.id; option.selected = field.listId === list.id; option.disabled = !!list.disabled || !(list.activeCount ?? list.items.filter(function (item) { return item.active; }).length) && !(list.source === 'api' && !list.syncedAt); source.appendChild(option); });
@@ -732,7 +738,7 @@
             var group = setting('Choices', options); group.appendChild(el('p', 'muted small', 'One choice per line. Up to 50 unique choices.')); settings.appendChild(group);
             }
         }
-        if (['radio','checkbox'].includes(field.type)) {
+        if (!fixedFields && ['radio','checkbox'].includes(field.type)) {
             var branchToggle = el('input'); branchToggle.type = 'checkbox'; branchToggle.id = 'setting-branching';
             branchToggle.checked = !!field.branching || branchChildren(field).length > 0;
             var branchLabel = el('label', 'builder-branch-toggle'); branchLabel.append(branchToggle, document.createTextNode('Branching question?'));
@@ -868,6 +874,7 @@
                 root.classList.remove('has-changes'); state.textContent = 'Saved · Version ' + schema.revision; renderCanvas(); renderSettings();
             } else { state.textContent = 'Unsaved changes'; }
             announce(result.message);
+            root.dispatchEvent(new CustomEvent('form-editor:saved', {bubbles: true, detail: result}));
             return !dirty;
         } catch (error) { lastSaveError = error.message; state.textContent = 'Not saved'; announce(error.message); return false; }
         finally { saving = false; saveButton.disabled = false; }

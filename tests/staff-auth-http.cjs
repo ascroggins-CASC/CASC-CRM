@@ -49,6 +49,10 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
     assert.equal((await admin.request('/login.php',{username:'admin',password,csrf:'invalid'})).status,403);
     assert.equal((await admin.login('admin','wrong')).status,401);
     assert.equal((await admin.login('admin')).status,303);assert.notEqual(admin.cookie,before);
+    assert.match(admin.cookie,/^cocampus_staff=/);
+    const existingSession=new Browser();
+    existingSession.cookie=admin.cookie.replace(/^cocampus_staff=/,'best_crm_staff=');
+    assert.equal((await existingSession.request('/?page=work')).status,200,'The old staff session was lost after the rename');
     page=await admin.request('/?page=work');assert.equal(page.status,200);assert.match(page.body,/Synthetic Admin/);assert.match(page.body,/Sign out/);
     const listCreated=await admin.request('/?page=validation-list-edit',{action:'save-list',csrf:await admin.csrf(),revision:'0',list:JSON.stringify({name:'Synthetic attribution list',description:'',source:'local',resource:'',items:[],createdBy:{name:'Forged'},createdAt:'1999-01-01T00:00:00Z'})});
     assert.equal(listCreated.status,200);

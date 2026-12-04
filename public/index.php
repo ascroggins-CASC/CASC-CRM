@@ -14,6 +14,9 @@ require dirname(__DIR__) . '/modules/Recruiting/DemoRecruitmentForms.php';
 require dirname(__DIR__) . '/modules/ApiConfig/EthosConfiguration.php';
 require dirname(__DIR__) . '/modules/ApiConfig/ApiConnections.php';
 require dirname(__DIR__) . '/modules/Theme/ThemeSettings.php';
+require dirname(__DIR__) . '/modules/Signin/ApplicantPage.php';
+require dirname(__DIR__) . '/modules/Signin/DemoApplicantAccounts.php';
+require dirname(__DIR__) . '/modules/Signin/ApplicantAccounts.php';
 require dirname(__DIR__) . '/modules/ValidationLists/ApiResourceExplorer.php';
 require_once dirname(__DIR__) . '/modules/Users/DemoUsers.php';
 require dirname(__DIR__) . '/modules/Users/UserDirectory.php';
@@ -126,6 +129,11 @@ if ($page !== 'forbidden' && !isset($pages[$page])) {
     http_response_code(404);
     $page = 'not-found';
 }
+if ($page === 'crm-config' && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)
+    && ($_GET['tab'] ?? '') !== 'modules') {
+    header('Location: ' . page_url('theme'), true, 302);
+    exit;
+}
 $formHubModule = null;
 foreach (\App\Core\FormNavigation::MODULES as $moduleId => $navigation) {
     if ($page === $navigation['list']) { $formHubModule = $moduleId; }
@@ -140,6 +148,21 @@ if ($page === 'form-editor') {
     } else { $formHubModule = $requestedModule; }
 }
 $id = isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '';
+if ($isAdmin && in_array($page, ['people', 'person'], true)) {
+    if ($localPreview) {
+        $demo['people'] += \App\Modules\Signin\DemoApplicantAccounts::people();
+    }
+    if (\App\Core\StaffAuth::user() !== null && \App\Modules\Signin\ApplicantAccounts::enabled()) {
+        try { $demo['people'] += \App\Modules\Signin\ApplicantAccounts::people($page === 'person' ? $id : null); }
+        catch (\RuntimeException) { http_response_code(503); exit('Applicant People records are temporarily unavailable.'); }
+    }
+}
+if ($canView('recruiting')) {
+    foreach ($demo['events'] as $eventId => &$event) {
+        $event['registrations'] = array_values(array_unique(array_merge($event['registrations'], DemoRecruitment::eventRegistrations($eventId))));
+    }
+    unset($event);
+}
 if ($page==='event-edit' && $id!=='' && !isset(\App\Modules\Recruiting\EventPlans::all()[$id])) { http_response_code(404);$page='not-found'; }
 $additionalFormModule = \App\Modules\ModuleForms\ModuleForms::module($page);
 if(in_array($page,['field-groups','field-group','field-group-preview'],true)) {
@@ -190,7 +213,101 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         catch(\RuntimeException $error){http_response_code(in_array($error->getCode(),[409,422,503],true)?$error->getCode():422);$postalError=$error->getMessage();}
     }
 }
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError)) {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $smtpRequest = $page === 'email' && in_array($_POST['action'] ?? '', ['save-smtp', 'test-smtp'], true);
+    $imapRequest = $page === 'email' && in_array($_POST['action'] ?? '', ['save-imap', 'test-imap'], true);
+    $googleSettingsRequest = $page === 'signin' && in_array($_GET['tab'] ?? '', ['', 'google'], true)
+        && ($_POST['action'] ?? '') === 'save-applicant-google';
+    if ($smtpRequest || $imapRequest || $googleSettingsRequest) {
+        $staff = \App\Core\StaffAuth::user();
+        $testSmtp = ($_POST['action'] ?? '') === 'test-smtp';
+        $testImap = ($_POST['action'] ?? '') === 'test-imap';
+        if (!$isAdmin || (!$localPreview && $staff === null) || (($testSmtp || $testImap) && $staff === null) || !DemoAccess::verifyToken($_POST['csrf'] ?? null)) {
+            http_response_code(403); exit('This action is not allowed for your role or session.');
+        }
+        try {
+            if ($googleSettingsRequest) {
+                \App\Modules\Signin\GoogleApplicantSignin::save($_POST);
+                $_SESSION['google_settings_notice'] = 'Google sign-in settings saved.';
+                header('Location: ' . page_url('signin'), true, 303); exit;
+            }
+            if ($imapRequest) {
+                require_once dirname(__DIR__) . '/modules/Email/ImapSettings.php';
+                if ($testImap) {
+                    $imap = \App\Modules\Email\ImapSettings::current();
+                    $revision = $_POST['revision'] ?? null;
+                    if (!is_string($revision) || !hash_equals($imap['revision'], $revision)) {
+                        throw new \RuntimeException('IMAP settings changed. Reload before testing.', 409);
+                    }
+                    if (empty($imap['values']['host'])) { throw new \RuntimeException('Save IMAP settings before testing.', 422); }
+                    if (($_SESSION['imap_test_at'] ?? 0) + 30 > time()) { throw new \RuntimeException('Wait 30 seconds before testing IMAP again.', 429); }
+                    $_SESSION['imap_test_at'] = time();
+                    \App\Modules\Email\ImapSettings::verifyConnection($imap['values']);
+                    $_SESSION['email_notice'] = 'IMAP sign-in succeeded.';
+                } else {
+                    \App\Modules\Email\ImapSettings::save($_POST);
+                    $_SESSION['email_notice'] = 'IMAP settings saved.';
+                }
+                header('Location: ' . page_url('email'), true, 303); exit;
+            }
+            require_once dirname(__DIR__) . '/modules/Email/SmtpSettings.php';
+            if ($testSmtp) {
+                $smtp = \App\Modules\Email\SmtpSettings::current();
+                $revision = $_POST['revision'] ?? null;
+                if (!is_string($revision) || !hash_equals($smtp['revision'], $revision)) {
+                    throw new \RuntimeException('SMTP settings changed. Reload before sending.', 409);
+                }
+                $recipient = $_POST['recipient'] ?? '';
+                if (!is_string($recipient) || strlen($recipient) > 254 || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                    throw new \RuntimeException('Enter a valid test recipient.', 422);
+                }
+                if (empty($smtp['values']['host'])) { throw new \RuntimeException('Save SMTP settings before sending.', 422); }
+                if (($_SESSION['smtp_test_at'] ?? 0) + 30 > time()) { throw new \RuntimeException('Wait 30 seconds before sending another test.', 429); }
+                $_SESSION['smtp_test_at'] = time();
+                $transport = \App\Modules\Email\SmtpSettings::campusTransport();
+                \App\Modules\Email\SmtpSettings::deliver($transport, $smtp['values'], $recipient, 'CoCampus SMTP test', 'Your campus SMTP server accepted this test message from CoCampus.');
+                $_SESSION['smtp_notice'] = 'The SMTP server accepted the test email.';
+            } else {
+                \App\Modules\Email\SmtpSettings::save($_POST);
+                $_SESSION['smtp_notice'] = 'SMTP settings saved.';
+            }
+            header('Location: ' . page_url('email'), true, 303); exit;
+        } catch (\RuntimeException $error) {
+            http_response_code(in_array($error->getCode(), [409, 422, 429, 503], true) ? $error->getCode() : 503);
+            $applicationErrors = [$error->getMessage()];
+        }
+        $handledSettingsPost = true;
+    }
+}
+$registrationEditorRequested = ($_GET['page'] ?? '') === 'signin' && ($_GET['tab'] ?? '') === 'applicant'
+    && ($_GET['edit'] ?? '') === 'registration';
+if ($registrationEditorRequested && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($page !== 'signin' || !$isAdmin || (!($localPreview || \App\Core\StaffAuth::user() !== null))
+        || !DemoAccess::verifyToken($_POST['csrf'] ?? null) || ($_POST['action'] ?? '') !== 'save-form') {
+        http_response_code(403);
+        echo '{"error":"This action is not allowed for your role or session."}';
+        exit;
+    }
+    require_once dirname(__DIR__) . '/modules/Signin/ApplicantRegistrationForm.php';
+    try {
+        $schema = \App\Modules\Signin\ApplicantRegistrationForm::save($_POST, \App\Modules\Signin\ApplicantPage::current());
+        $result = ['schema' => $schema, 'message' => 'Create account form saved.'];
+        if (($_GET['embed'] ?? '') === '1') {
+            $registrationSchema = $schema;
+            $isEditor = true;
+            ob_start();
+            require dirname(__DIR__) . '/modules/Signin/views/applicant-registration.php';
+            $result['registrationPreview'] = ob_get_clean();
+        }
+        echo json_encode($result, JSON_THROW_ON_ERROR);
+    } catch (\RuntimeException $error) {
+        http_response_code(in_array($error->getCode(), [409,422,503], true) ? $error->getCode() : 503);
+        echo json_encode(['error' => $error->getMessage()], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && empty($handledSettingsPost)) {
     if($page==='application-edit'&&($_POST['action']??'')==='receive-workflow-item'){
         if(!DemoAccess::verifyToken($_POST['csrf']??null)){http_response_code(403);exit('Your session changed. Reload before updating the checklist.');}
         try{
@@ -216,6 +333,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError)) {
     $importRequest = $localPreview && ($_POST['action'] ?? '') === 'import-reference' && $page === 'validation-list-edit';
     $apiRequest = $page === 'api-config' && $isAdmin && (($canReadApi && ($_POST['action'] ?? '') === 'test-api')
         || ($localPreview && in_array($_POST['action'] ?? '', ['save-api', 'refresh-api'], true)));
+    $applicantSigninRequest = $page === 'signin' && ($_GET['tab'] ?? '') === 'applicant' && $isAdmin
+        && ($localPreview || \App\Core\StaffAuth::user() !== null) && ($_POST['action'] ?? '') === 'save-applicant-signin';
     $themeRequest = $page === 'theme' && $isAdmin && ($localPreview || \App\Core\StaffAuth::user() !== null) && ($_POST['action'] ?? '') === 'save-theme';
     $userRequest = $page === 'users' && $isAdmin && ($localPreview || \App\Core\StaffAuth::user() !== null) && in_array($_POST['action'] ?? '', ['save-user', 'set-user-active'], true);
     $passwordRequest = $page === 'password' && \App\Core\StaffAuth::user() !== null && ($_POST['action'] ?? '') === 'change-password';
@@ -224,7 +343,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError)) {
     $inquiryRequest = ($_POST['action'] ?? '') === 'record-inquiry' && $page === 'inquiry-new';
     $followupRequest = ($_POST['action'] ?? '') === 'update-inquiry' && $page === 'inquiry';
     $linkRequest = $page === 'prospect-link-preview' && $isAdmin && in_array($_POST['action'] ?? '', ['preview-match', 'preview-link'], true);
-    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
+    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
         http_response_code(403);
         exit('This action is not allowed for your role or session.');
     }
@@ -256,12 +375,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError)) {
             $preparedImportKey=\App\Modules\Admissions\ApplicationImport::savePackage($package);
         }
         if ($eventRequest) {
-            \App\Modules\Recruiting\EventPlans::save($id,$_POST);
+            \App\Modules\Recruiting\EventPlans::save($id, $_POST, $_FILES);
             header('Location: '.page_url('recruiting-events').'&saved=1',true,303);exit;
         }
         if ($crmConfigRequest) {
             \App\Core\CrmModules::save($_POST);
-            header('Location: ' . page_url('crm-config') . '&saved=1', true, 303); exit;
+            header('Location: ' . page_url('crm-config') . '&tab=modules&saved=1', true, 303); exit;
         }
         if ($deleteListRequest) {
             if (!is_string($_POST['list_id'] ?? null) || !is_string($_POST['revision'] ?? null) || !ctype_digit($_POST['revision'])) { throw new ApplicationValidation(['Choose a valid validation list and revision.']); }
@@ -395,6 +514,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError)) {
             else { $explorerResult = \App\Modules\ValidationLists\ApiResourceExplorer::preview(is_string($_POST['resource'] ?? null) ? $_POST['resource'] : '', is_string($_POST['version'] ?? null) ? $_POST['version'] : '', $connection, ($_POST['refresh'] ?? '') === '1'); }
             header('Content-Type: application/json; charset=utf-8'); echo json_encode($explorerResult, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE); exit;
         }
+        if ($applicantSigninRequest) {
+            \App\Modules\Signin\ApplicantPage::save($_POST, $_FILES);
+            $_SESSION['applicant_signin_saved'] = true;
+            header('Location: ' . page_url('signin') . '&tab=applicant' . (($_POST['preview_screen'] ?? '') === 'register' ? '&screen=register' : '') . '#applicant-save', true, 303); exit;
+        }
         if ($themeRequest) {
             \App\Modules\Theme\ThemeSettings::save($_POST);
             $_SESSION['theme_saved'] = true;
@@ -488,6 +612,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError)) {
     }
 }
 $title = $page === 'forbidden' ? 'Access denied' : ($page === 'work' && !$isAdmin ? $roleLabel . ' workspace' : ($pages[$page][0] ?? 'Page not found'));
+$applicantSigninSettings = $page === 'signin' && ($_GET['tab'] ?? '') === 'applicant';
+if ($page === 'signin') {
+    $title = match (true) {
+        $registrationEditorRequested => 'Create account form editor',
+        $applicantSigninSettings => 'Applicant sign-in',
+        default => 'Google sign-in',
+    };
+}
 $applicationPage = in_array($page, ['form-editor','admissions', 'application-edit', 'application-start', 'application-form', 'application-form-preview', 'application-forms', 'validation-lists', 'validation-list-edit','application-import','field-groups','field-group','field-group-preview'], true);
 $recruitmentPage = in_array($page, ['recruiting', 'recruiting-events', 'event-edit', 'prospects', 'prospect', 'inquiry-new', 'inquiry', 'event', 'prospect-link-preview', 'recruitment-form', 'recruitment-form-preview', 'recruitment-forms'], true);
 $viewName = in_array($page, ['person', 'event'], true) ? 'show' : (in_array($page, ['application-edit', 'validation-list-edit'], true) ? 'edit' : 'index');
@@ -504,4 +636,8 @@ if ($page === 'profile') { $viewName = 'profile'; }
 if ($page === 'application-start') { $viewName = 'start'; }
 if ($page === 'application-import') { $viewName = 'import'; }
 if (in_array($page, ['application-form-preview', 'recruitment-form-preview'], true)) { $viewName = 'preview'; }
+if ($page === 'application-form-preview' && ($_GET['portal'] ?? '') === '1') {
+    require dirname(__DIR__) . '/modules/ApplicationForms/views/portal-preview.php';
+    exit;
+}
 require dirname(__DIR__) . '/templates/layout-app.php';

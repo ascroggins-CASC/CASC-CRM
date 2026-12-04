@@ -301,7 +301,7 @@ a.stat-link:hover { border-color: var(--accent); color: inherit; text-decoration
 .field { margin-bottom: 16px; }
 .field label { display: block; margin-bottom: 6px; font-weight: 550; font-size: .9rem; }
 .field small { display: block; margin-top: 4px; }
-input[type="text"], input[type="password"], input[type="search"], input[type="email"], input[type="number"], select {
+input[type="text"], input[type="password"], input[type="search"], input[type="email"], input[type="tel"], input[type="number"], select {
     width: 100%;
     padding: 9px 12px;
     border: 1px solid var(--border);

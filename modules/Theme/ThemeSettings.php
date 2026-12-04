@@ -9,7 +9,9 @@ require_once __DIR__ . '/ThemeColors.php';
 final class ThemeSettings
 {
     public const ICON_MAX_BYTES = 262144;
-    public const DEFAULTS = ['name' => 'The Best CRM', 'palette' => 'indigo', 'privacy_email' => ''];
+    public const PRODUCT_NAME = 'CoCampus';
+    public const WORKSPACE_LABEL = 'Campus workspace';
+    public const DEFAULTS = ['name' => '', 'palette' => 'indigo', 'privacy_email' => ''];
 
     private static function path(): string { return getenv('CRM_THEME_STORE') ?: dirname(__DIR__, 2) . '/storage/site-theme.json'; }
     public static function revision(): string { return is_file(self::path()) ? hash_file('sha256', self::path()) : 'new'; }
@@ -19,12 +21,16 @@ final class ThemeSettings
         if (!is_file(self::path())) { return self::DEFAULTS; }
         try { $settings = json_decode((string) file_get_contents(self::path()), true, 8, JSON_THROW_ON_ERROR); }
         catch (\JsonException) { return self::DEFAULTS; }
-        return self::valid($settings) ? $settings : self::DEFAULTS;
+        if (!self::valid($settings)) { return self::DEFAULTS; }
+        if ($settings['name'] === self::PRODUCT_NAME) {
+            $settings['name'] = '';
+        }
+        return $settings;
     }
 
     private static function valid(mixed $settings): bool
     {
-        return is_array($settings) && is_string($settings['name'] ?? null) && trim($settings['name']) !== '' && strlen($settings['name']) <= 64
+        return is_array($settings) && is_string($settings['name'] ?? null) && strlen($settings['name']) <= 64
             && is_string($settings['palette'] ?? null) && isset(ThemeColors::PALETTES[$settings['palette']])
             && is_string($settings['privacy_email'] ?? null) && strlen($settings['privacy_email']) <= 254
             && ($settings['privacy_email'] === '' || filter_var($settings['privacy_email'], FILTER_VALIDATE_EMAIL))
@@ -50,9 +56,9 @@ final class ThemeSettings
 
     public static function save(array $input): void
     {
-        $settings = ['name' => is_string($input['site_name'] ?? null) ? trim($input['site_name']) : '', 'palette' => $input['palette'] ?? null,
+        $settings = ['name' => is_string($input['site_name'] ?? null) ? trim($input['site_name']) : null, 'palette' => $input['palette'] ?? null,
             'privacy_email' => is_string($input['privacy_email'] ?? null) ? trim($input['privacy_email']) : null];
-        if (!self::valid($settings)) { throw new \RuntimeException('Enter an application name, a listed palette, and a valid privacy email or leave the email blank.'); }
+        if (!self::valid($settings)) { throw new \RuntimeException('Use a campus name of up to 64 characters, a listed palette, and a valid privacy email if provided.'); }
         $lock = fopen(dirname(self::path()) . '/site-theme.lock', 'c');
         if ($lock === false) { throw new \RuntimeException('Theme settings could not be saved.'); }
         $temporary = false;

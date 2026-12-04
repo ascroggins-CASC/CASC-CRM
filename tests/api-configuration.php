@@ -12,7 +12,7 @@ use App\Modules\ApiConfig\ApiConnections as Connections;
 $expect = static function ($ok, $message) { if (!$ok) { throw new RuntimeException($message); } };
 $reject = static function ($action) { $rejected = false; try { $action(); } catch (RuntimeException) { $rejected = true; } if (!$rejected) { throw new LogicException('Invalid configuration accepted'); } };
 try {
-    $input = ['config_revision' => 'new', 'environment' => 'Best CRM TEST', 'api_key' => 'MOCK_TEST_KEY_123', 'academic-periods' => '16', 'academic-programs' => '15'];
+    $input = ['config_revision' => 'new', 'environment' => 'CoCampus TEST', 'api_key' => 'MOCK_TEST_KEY_123', 'academic-periods' => '16', 'academic-programs' => '15'];
     Config::save($input);
     $expect(Config::display()['keyConfigured'] && !isset(Config::display()['api_key']), 'Key exposed in display settings');
     $reject(static fn () => Config::save($input));

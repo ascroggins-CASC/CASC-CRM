@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $diagnosticPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\test-ethos.ps1'
 $global:crmEthosDiagnosticMockConfig = [PSCustomObject]@{
-    environment = 'Best CRM TEST'
+    environment = 'CoCampus TEST'
     region = ' US '
     base_url = ' https://integrate.elluciancloud.com/ '
     api_key = 'MOCK_KEY_NOT_A_REAL_SECRET'

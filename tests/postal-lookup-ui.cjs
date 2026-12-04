@@ -8,14 +8,14 @@ class Element{
     querySelector(){return this.control||null;}querySelectorAll(){return this.fields||[];}
     get options(){return this.children;}get selectedOptions(){return this.children.filter(option=>option.value===this.value);}
 }
-function fixture(behavior='suggest',custom=false){
-    const zip=new Element('input'),city=new Element('input'),state=new Element('select'),country=new Element('select');zip.id='zip';zip.value='10001';
+function fixture(behavior='suggest',custom=false,applicantRegistration=false){
+    const zip=new Element('input'),city=new Element('input'),state=new Element('select'),country=new Element('select'),international=new Element('input');zip.id='zip';zip.value='10001';
     for(const [value,label]of [['','Choose'],['custom-ny','New York'],['AR','Arkansas']]){const option=new Element('option',label);option.value=value;state.append(option);}
     const usa=new Element('option','United States of America');usa.value='country-catalog-840';country.append(usa);country.value=usa.value;
-    const wrappers=[zip,city,state,country].map((control,index)=>{const wrapper=new Element();wrapper.dataset.branchField=['zip','city','state','country'][index];wrapper.control=control;return wrapper;});
+    const wrappers=[zip,city,state,country,international].map((control,index)=>{const wrapper=new Element();wrapper.dataset.branchField=['zip','city','state','country','international'][index];wrapper.control=control;return wrapper;});
     zip.wrapper=wrappers[0];
-    wrappers[0].dataset.postalBinding=JSON.stringify({city:'city',state:'state',country:'country'});const form=new Element('form');form.fields=wrappers;wrappers[0].form=form;
-    const setting=new Element('script',JSON.stringify({enabled:true,provider:custom?'postal_0123456789abcdef':'zippopotamus',custom,providerName:custom?'School postal service':'Zippopotam.us',countries:['US'],behavior,revision:4,csrf:'fixture-csrf'}));
+    wrappers[0].dataset.postalBinding=JSON.stringify(applicantRegistration?{city:'city',state:'state',international:'international'}:{city:'city',state:'state',country:'country'});const form=new Element('form');form.fields=wrappers;wrappers[0].form=form;
+    const setting=new Element('script',JSON.stringify({enabled:true,provider:custom?'postal_0123456789abcdef':'zippopotamus',custom,applicantRegistration,providerName:custom?'School postal service':'Zippopotam.us',countries:['US'],behavior,revision:4,csrf:'fixture-csrf'}));
     const document={getElementById:id=>id==='postal-service-settings'?setting:null,createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag),querySelectorAll:()=>[wrappers[0]]};
     const timers=new Map();let sequence=0;
     const context={document,window:{},Map,Set,Event,FormData,AbortController,
@@ -25,7 +25,7 @@ function fixture(behavior='suggest',custom=false){
     const [search,feedback]=wrappers[0].children,[message,results]=feedback.children;
     assert.equal(feedback.children.length,2,'ZIP feedback should only contain the result status and choices');
     const settle=()=>[...timers.values()].find(timer=>timer.delay===400)?.fn();
-    return {context,zip,city,state,country,results,message,settle,search:search.children[1],api:context.window.CrmPostalLookup};
+    return {context,zip,city,state,country,international,results,message,settle,search:search.children[1],api:context.window.CrmPostalLookup};
 }
 (async()=>{
     let f=fixture();assert.equal(f.api.zipCode('00901-1234'),'00901');assert.equal(f.api.zipCode('1000'),null);
@@ -77,5 +77,28 @@ function fixture(behavior='suggest',custom=false){
     const customRequest=f.context.calls[0];
     assert.equal(customRequest.url,'postal-lookup.php');
     assert.deepEqual(Object.fromEntries(customRequest.options.body),{csrf:'fixture-csrf',revision:'4',zip:'10001',country:'US',provider:'postal_0123456789abcdef'});
+    f=fixture('fill_blank',true,true);
+    f.context.response={places:[{city:'New York',state:'NY',stateName:'New York'}]};
+    let finishApplicant;
+    f.context.wait=new Promise(resolve=>finishApplicant=resolve);
+    const lookupInFlight=f.zip.events.change();
+    f.international.checked=true;
+    f.international.events.change();
+    assert.equal(f.search.hidden,true);
+    finishApplicant({ok:true,status:200,text:async()=>JSON.stringify(f.context.response)});
+    await lookupInFlight;
+    assert.equal(f.city.value,'','Pending ZIP lookup filled an international address');
+    f.zip.events.input();
+    assert.equal(f.settle(),undefined,'International postal code initiated a search');
+    delete f.context.wait;
+    f.international.checked=false;
+    f.international.events.change();
+    assert.equal(f.search.hidden,false);
+    await f.zip.events.change();
+    assert.equal(f.city.value,'New York');
+    assert.equal(f.context.calls.length,1,'The unchanged ZIP should reuse the cached result');
+    const applicantRequest=f.context.calls[0];
+    assert.equal(applicantRequest.url,'applicant.php?view=register');
+    assert.equal(applicantRequest.options.body.get('action'),'postal-lookup');
     console.log('Postal UI passed: inline search, debounce, match indicator, country prompts, explicit choice, blank-only fill, stale responses and same-origin custom lookups.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

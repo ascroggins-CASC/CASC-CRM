@@ -12,7 +12,7 @@ try { $settings = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json }
 catch { throw 'The Ethos configuration could not be read. Check its JSON syntax locally.' }
 # The label documents intent; the API key's resource routing selects the actual Colleague environment.
 if ($settings.environment -isnot [string] -or $settings.environment.Trim() -notmatch '\bTEST\b' -or $settings.environment -match '\bPROD(?:UCTION)?\b') {
-    throw 'The environment setting must identify TEST, for example "TEST" or "Best CRM TEST". This label is not an application ID or API key.'
+    throw 'The environment setting must identify TEST, for example "TEST" or "CoCampus TEST". This label is not an application ID or API key.'
 }
 if ($settings.region -isnot [string] -or $settings.region.Trim() -notmatch '^(US|USA|United States)$') {
     throw 'Set region to "US" for this U.S. Ethos connection.'

@@ -1,0 +1,47 @@
+# Optional applicant test host. Include once in the Nginx http context.
+# Replace the hostname, certificate paths, checkout path, and allowed CIDRs.
+# Set CRM_APPLICANT_FPM=1 in the cocampus PHP-FPM pool before enabling this host.
+
+log_format cocampus_applicant_path '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name apply.example.invalid;
+
+    ssl_certificate     /etc/ssl/cocampus/applicant-fullchain.pem;
+    ssl_certificate_key /etc/ssl/cocampus/applicant-privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    if ($host != $server_name) { return 421; }
+    allow 127.0.0.1;
+    allow ::1;
+    # allow 192.0.2.0/24; # Replace with the authorized test or VPN network.
+    deny all;
+
+    root /var/www/cocampus/public;
+    autoindex off;
+    disable_symlinks on from=$document_root;
+    client_max_body_size 8m;
+    access_log /var/log/nginx/cocampus-applicant-access.log cocampus_applicant_path;
+
+    location = /applicant.php {
+        try_files $uri =404;
+        include /etc/nginx/fastcgi.conf;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_cache off;
+        fastcgi_pass unix:/run/php/cocampus.sock;
+    }
+
+    location ~ /\. {
+        return 404;
+    }
+
+    location ~ ^/static/.+\.(?:css|js|svg|png|jpe?g|gif|webp|ico|woff2?)$ {
+        try_files $uri =404;
+    }
+
+    location / {
+        return 404;
+    }
+}

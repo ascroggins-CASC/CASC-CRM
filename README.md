@@ -1,6 +1,10 @@
-# The Best CRM
+# CoCampus
+
+Each installation can set its campus name, top-left logo, browser tab icon, and color palette in **CRM Configuration → Site Management → Theme**. Saved campus branding is private to that installation. The staff workspace and staff sign-in page display a small CoCampus wordmark in the bottom-right footer.
 
 A campus CRM developed in house.
+
+**Server install** · [Linux staff pilot](#linux-staff-deployment) · [Optional HTTPS applicant test host](#optional-https-applicant-test-host)
 
 ## Technology
 
@@ -60,7 +64,7 @@ Admissions staff, Admissions Admin, and Administrator manage applications direct
 - **Applications:** create drafts, edit saved records, search/filter the list, and mark complete records ready for internal review. A draft needs a name; review requires email and all fields marked required. No submission to Colleague occurs.
 - **Demo storage:** unlike page-only task completion and check-in, saved application forms and records persist in the current private PHP demo session across navigation/reloads. They are not shared between browser sessions or written to MariaDB. Use fictional data only. Admissions now displays these editable records, seeded from the original fictional admissions fixtures. My Work counts and People panels still use their original static fixtures.
 - **Versions:** each application retains its original form definition and answers. Saved form changes apply to new applications. Stale saves from another tab are rejected rather than overwriting newer changes.
-- **Validation and access:** server-side schema/answer validation, fixed field-type allowlists, CSRF checks, and role authorization protect saves. No external form library, Ethos mapping, public application portal, file upload, or production account system is connected.
+- **Validation and access:** server-side schema/answer validation, fixed field-type allowlists, CSRF checks, and role authorization protect saves. The Admissions editor's **Portal preview** opens the saved form in a standalone applicant view with the installation's branding. The preview checks required questions and shows a sample confirmation without saving responses. The local applicant portal at `/applicant.php` supports sample registration, confirmation, password sign-in, and a protected My Applications screen. **CRM Configuration → Applicant sign-in** has a click-to-edit preview and private saved settings. See [Applicant registration and Google sign-in](#applicant-registration-and-google-sign-in) for deployment status.
 
 Routes: `?page=admissions`, `?page=application-form`, and `?page=application-edit&id=APP-1001` (omit `id` to create). Run `php tests/applications.php` and `php tests/role-access.php` for regression checks.
 
@@ -142,9 +146,39 @@ Run role-policy regression checks with `php tests/role-access.php`. The local pr
 
 - **Users:** fictional account list, search/status filters, and an expandable new-user form preview. No account is created, edited, or invited.
 - **Theme:** live palette preview plus Save theme. The application name, privacy contact email, and palette persist privately in storage/site-theme.json and apply across the workspace; palette colors also apply to the visitor preview. Saves require Administrator, CSRF, and a matching revision.
-- **Email:** notification and SMTP configuration form preview. Password entry and test sending are disabled; no email library is connected.
-- **Sign-in:** Google configuration form preview. Neither Google sign-in nor password authentication is active.
+- **Email:** SMTP settings for outgoing applicant verification mail. Settings are saved privately, and signed-in administrators can send a test email to an address they enter.
+- **Google sign-in:** Configure the OAuth client under CRM Configuration. Enable it for the applicant portal in the Applicant sign-in editor. Staff use their CRM accounts.
 - **Migrations:** lists actual top-level SQL migration filenames, if present. Execution is disabled and applied state is unknown until MariaDB is connected.
+
+## Applicant registration and Google sign-in
+
+Administrators can customize the account form in **CRM Configuration → Applicant sign-in → Create account → Edit form**. Edit the title, sections, field labels, help and layout there. The form uses fixed account fields and validation, and appears only in Applicant sign-in.
+
+In the loopback preview, create an account at `/applicant.php?view=register` with fictional information. Confirm the sample account to see it under **People** as Administrator and sign in to **My Applications**. Preview accounts and recruitment event sign-ups use private session data. Prospects can submit recruitment forms at `/inquire.php` or register for events at `/visit.php` without an applicant account. Both recruitment entry points are loopback previews.
+
+The optional Gmail pathway uses Google's OpenID Connect authorization code flow. For an HTTPS test installation, apply migration `006_applicant_accounts.sql` before enabling the pathway. Fresh MariaDB setup already applies numbered migrations. Configure a Google Cloud **Web application** OAuth client with an External audience and a test Gmail account while it is in Testing. Register the exact callback URL `https://<applicant-host>/applicant.php?view=google-return`. See [Google's OpenID Connect setup](https://developers.google.com/identity/openid-connect/openid-connect).
+
+Under **CRM Configuration → Google sign-in**, save the client ID, secret, and callback URL. Then turn on **Enable Google sign-in** in the sign-in form settings and save. Deployments with an existing private Google config file can keep that file and turn on the checkbox. The credentials entered in the CRM are stored in the ignored private storage directory. The default staff Nginx configuration does not publish applicant or recruitment endpoints. For the applicant test host, expose only `/applicant.php` and public static assets over HTTPS, pass `HTTPS=on` through FastCGI, and set `env[CRM_APPLICANT_FPM] = 1` in the PHP-FPM pool serving the applicant route and the staff People directory. Keep staff routes on the restricted staff host. If logging callback requests at the proxy, log the path without its query string.
+
+A first-time verified Gmail user completes the profile without creating a separate portal password. The People record and its Google identity are written to MariaDB together. Returning users are matched by their Google subject. Staff People access to new records starts with Administrators while no department application is attached. Applicant sessions are separate from staff sessions.
+
+### Email and password registration
+
+The HTTPS applicant portal can use email-first registration independently of Google. Apply migration `007_applicant_email_registration.sql` after `006` on existing MariaDB installations. Configure the applicant PHP-FPM pool and HTTPS host as described above. The PHP runtime uses PDO MySQL and Argon2id.
+
+Under **CRM Configuration → Email**, enter your campus SMTP server, TLS mode, sender, and credentials. Use the public HTTPS URL ending in /applicant.php for applicant verification links. The SMTP settings file is ignored by Git and stored outside the public directory. The authenticated administrator view can send a test email to a specified address.
+
+CoCampus uses the campus tehsmtp library bundled in [the campus tehsmtp repository](https://github.com/casc-jwellis/tehsmtp/tree/2136cacf7b15b64d1163b270af8c32ea950d308e). It requires PHP OpenSSL for certificate-verified STARTTLS or implicit TLS. An existing private config/applicant-mail.local.php adapter can still supply a transport and fallback portal URL. Its send callable receives the recipient, subject, plain-text body, and saved SMTP settings array.
+
+The portal stores verification token hashes in MariaDB. Links expire after 30 minutes and require a confirmation button, so simply opening a link does not use it. Account creation uses the confirmed address and saves the applicant account and People record together. MariaDB tracks separate limits for verification sends, confirmations, registrations, and password sign-in. Verification sends allow three requests per address and sixty per source IP in each hourly window. Use the trusted client address in FastCGI if behind a reverse proxy. Keep verification tokens out of access logs by logging the path without its query string.
+
+Test delivery, expiry, resends, rate limits, and sign-in with fictional accounts on the configured HTTPS test host. Password recovery and admissions and scholarship submissions remain separate work.
+
+### Incoming mail connection test
+
+In **CRM Configuration → Email → Incoming mail (IMAP)**, save the server hostname, implicit TLS port (usually 993), and mailbox credentials. A signed-in administrator can then select **Test IMAP connection**. The server certificate is verified. The test signs in and out without reading or importing messages.
+
+The bundled [campus tehimap client](https://github.com/casc-jwellis/tehimap/tree/0e6f5d7d49b5a164a14c7eb0a4c3f11bc4b41e27) and tehsmtp use PHP streams and OpenSSL. A Git clone of the release includes both libraries. Configure a trusted CA on the server if your mail service uses a private CA. Keep SMTP and IMAP credentials installed separately per environment. The CRM stores them under the ignored private storage directory.
 
 ## Application structure
 
@@ -166,7 +200,7 @@ modules/                     Feature modules
   Users/views/               Admin user-list/form preview
   Theme/                     Template color model and theme preview
   Email/views/               Admin email configuration preview
-  Signin/views/              Admin Google sign-in configuration preview
+  Signin/views/              Google sign-in configuration and applicant editor
   Migrate/views/             Admin migration-file list
 public/                      Web document root and PHP entry point
   static/css/                Shared styles and CRM overrides
@@ -185,53 +219,112 @@ Keep the web server document root set to `public/`, separate from configuration,
 
 ### Linux staff deployment
 
-These steps assume a fresh Debian or Ubuntu host with systemd, a checkout at `/var/www/best-crm`, and a certificate for the staff hostname. This setup is for a private staff pilot. Staff accounts and shared configuration still use private files, and application and inquiry records still use private PHP sessions. The MariaDB setup installs the schema foundation. Connecting the CRM record stores to MariaDB is separate work required before using real campus records. Ethos diagnostics and imports that invoke native Windows PowerShell remain Windows-only.
+These steps assume a fresh Debian or Ubuntu host with systemd, a checkout at `/var/www/cocampus`, and a certificate for the staff hostname. This setup is for a private staff pilot. Recruitment event plans support MariaDB using the optional setup below. Staff accounts and shared configuration use private files, and application and inquiry records use private PHP sessions. Shared persistence for those records is still required before using real campus records. Ethos diagnostics and imports that invoke native Windows PowerShell remain Windows-only.
+
+#### Before installing
+
+Use a reviewed release commit. From the checkout root, identify the revision and check that the deployment files are tracked. If the last command reports a missing file, obtain a complete release before proceeding.
+
+~~~sh
+git status --short
+git rev-parse HEAD
+git ls-files --error-unmatch -- public/applicant.php migrations/005_recruitment_events.sql migrations/006_applicant_accounts.sql migrations/007_applicant_email_registration.sql lib/tehsmtp/tehsmtp.php lib/tehimap/autoload.php lib/tehimap/src/Client.php config/nginx-applicant.conf.example
+~~~
+
+Have the staff DNS name, trusted TLS certificate and private key, and staff or VPN network ranges ready.
 
 Install the server packages and create the dedicated service account. Run the remaining commands from the checkout root.
 
 ```sh
 sudo apt update
-sudo apt install nginx mariadb-server php-fpm php-cli php-mysql php-mbstring curl
-sudo adduser --system --group --no-create-home bestcrm
-sudo install -d -o bestcrm -g bestcrm -m 0700 storage storage/runtime-tmp
+sudo apt install nginx mariadb-server php-fpm php-cli php-mysql php-mbstring ca-certificates curl
+sudo adduser --system --group --no-create-home cocampus
+sudo install -d -o cocampus -g cocampus -m 0700 storage storage/runtime-tmp
 sudo systemctl enable --now mariadb
+php -r 'exit(PHP_VERSION_ID >= 80100 && defined("PASSWORD_ARGON2ID") && extension_loaded("pdo_mysql") && extension_loaded("mbstring") && extension_loaded("openssl") ? 0 : 1);' || { echo 'Check your PHP version and extensions'; exit 1; }
 ```
 
-Keep the checkout readable by Nginx and PHP-FPM and writable only by the deployment owner. `storage/` and its contents belong to `bestcrm`. Keep local credentials outside `public/` and give only the services that use them read access.
+Keep the checkout readable by Nginx and PHP-FPM and writable only by the deployment owner. `storage/` and its contents belong to `cocampus`. Keep local credentials outside `public/` and give only the services that use them read access.
 
-**MariaDB.** Run the fresh-install script once as the MariaDB socket administrator. It creates `best_crm`, applies the numbered migrations in order, and grants the local `bestcrm` database account access to that database through the Linux service account and MariaDB's Unix socket plugin. The account has data permissions only. Future schema changes run under a separate administrative account. If a migration fails, inspect the partial schema before resuming. The script keeps existing tables and refuses to initialize an existing database.
+**MariaDB.** Run the fresh-install script once as the MariaDB socket administrator. It creates `cocampus`, applies the numbered migrations in order, and grants the local `cocampus` database account access to that database through the Linux service account and MariaDB's Unix socket plugin. The account has data permissions only. Future schema changes run under a separate administrative account. If a migration fails, inspect the partial schema before resuming. The script keeps existing tables and refuses to initialize an existing database.
 
 ```sh
 sudo sh scripts/setup-mariadb.sh
-sudo -u bestcrm mariadb --protocol=socket --user=bestcrm best_crm -e 'SHOW TABLES;'
+sudo -u cocampus mariadb --protocol=socket --user=cocampus cocampus -e 'SHOW TABLES;'
+sudo install -o root -g cocampus -m 0640 config/database.example.json config/database.local.json
 ```
+
+**Recruitment event plans.** On a database initialized by an earlier checkout, use the database and Linux service account names already configured on that host in place of the examples below. Apply `005_recruitment_events.sql` once with `sudo mariadb --protocol=socket cocampus < migrations/005_recruitment_events.sql`. A fresh run of `setup-mariadb.sh` applies it automatically. When ready to switch stores, pause event editing. Keep an existing private database configuration. If you are upgrading a system without one, copy the example as shown above. Run the import if an event file exists:
+
+```sh
+sudo -u cocampus php scripts/migrate-recruitment-events.php
+```
+
+Adjust the socket in `config/database.local.json` if your server uses a different path. A same-machine TCP test instance can use `port` in place of `socket` and supply `password` for a dedicated database account. The web workflow uses MariaDB only for signed-in staff when this file is present. Without it, the existing private file store remains available. Once configured, a database error stops event operations and displays a storage error. The CLI import copies saved plans and their revisions into an empty destination, keeps the original file, and refuses to overwrite database changes. There is no need to run the import on a new installation without an event file.
+
+Run `php tests/event-plans.php` for the default file-store checks. To run the MariaDB checks, point `CRM_TEST_EVENT_DATABASE_CONFIG` at a private configuration for an empty test database with migration 005 applied.
 
 **First CRM administrator.** PHP must support Argon2id. Create the named `admin` account and initialize shared form and list configuration. On a fresh install, the marker keeps demo records out of the staff workspace.
 
 ```sh
 php -r 'exit(defined("PASSWORD_ARGON2ID") ? 0 : 1);'
-sudo -u bestcrm sh -c 'umask 077; php scripts/setup-staff-login.php'
-sudo -u bestcrm sh -c 'umask 077; php scripts/initialize-workspace-configuration.php'
-sudo -u bestcrm touch storage/sample-data-disabled
+sudo -u cocampus sh -c 'umask 077; php scripts/setup-staff-login.php'
+sudo -u cocampus sh -c 'umask 077; php scripts/initialize-workspace-configuration.php'
+sudo -u cocampus touch storage/sample-data-disabled
 ```
 
-The generated initial password is in `storage/staff-login-setup.txt`. Read it privately on the host, sign in at `/login.php`, change the password from your profile, and remove the setup file. The database service account and the CRM administrator are separate identities.
+The generated initial password is in `storage/staff-login-setup.txt`. Read it privately on the host, sign in at `/login.php`, change the password from your profile, and remove the setup file. The database service account and the CRM administrator are separate identities. After changing the password, run `sudo -u cocampus rm -- storage/staff-login-setup.txt` to remove the initial password file.
 
-**Nginx and PHP-FPM.** Copy [config/nginx.conf.example](config/nginx.conf.example) into Nginx's site configuration and [config/php-fpm.conf](config/php-fpm.conf) into the installed PHP version's `pool.d` directory. Update the hostname in both Nginx server blocks, the certificate and key paths, and the checkout paths if different. Keep the socket path identical in both configs. The pool runs as `bestcrm` and grants the `www-data` Nginx worker access to the socket. Add the authorized staff or VPN CIDRs above `deny all` in the HTTPS server block. Loopback is allowed by default. Use the distribution's `fastcgi.conf` with `SCRIPT_FILENAME`, `QUERY_STRING`, and `HTTPS` parameters.
+**Nginx and PHP-FPM.** Copy [config/nginx.conf.example](config/nginx.conf.example) into Nginx's site configuration and [config/php-fpm.conf](config/php-fpm.conf) into the installed PHP version's `pool.d` directory. Update the hostname in both Nginx server blocks, the certificate and key paths, and the checkout paths if different. Keep the socket path identical in both configs. The pool runs as `cocampus` and grants the `www-data` Nginx worker access to the socket. Add the authorized staff or VPN CIDRs above `deny all` in the HTTPS server block. Loopback is allowed by default. Use the distribution's `fastcgi.conf` with `SCRIPT_FILENAME`, `QUERY_STRING`, and `HTTPS` parameters.
 
 ```sh
 php_version=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
-sudo install -m 0644 config/php-fpm.conf "/etc/php/$php_version/fpm/pool.d/best-crm.conf"
-sudo install -m 0644 config/nginx.conf.example /etc/nginx/sites-available/best-crm.conf
+sudo install -m 0644 config/php-fpm.conf "/etc/php/$php_version/fpm/pool.d/cocampus.conf"
+sudo install -m 0644 config/nginx.conf.example /etc/nginx/sites-available/cocampus.conf
 # Edit the site and pool copies for the target host before enabling them.
-sudo ln -s /etc/nginx/sites-available/best-crm.conf /etc/nginx/sites-enabled/best-crm.conf
+sudoedit /etc/nginx/sites-available/cocampus.conf
+sudo ln -s /etc/nginx/sites-available/cocampus.conf /etc/nginx/sites-enabled/cocampus.conf
 sudo "php-fpm$php_version" -t
 sudo nginx -t
 sudo systemctl reload "php$php_version-fpm"
 sudo systemctl reload nginx
 ```
 
-From an allowed network, verify HTTPS, CSS loading, the sign-in redirect at `/?page=work`, and successful sign-in with the initial administrator. Check that `/inquire.php`, `/storage/`, and `/config/` return 404. From outside the allowed networks, verify that sign-in returns 403. PHP-FPM accepts named staff sign-in only over HTTPS in the dedicated pool. The local role simulator and visitor preview still require the PHP built-in server.
+From an allowed network, replace the example URL and check the staff site over HTTPS.
+
+~~~sh
+staff_url=https://crm.example.invalid
+curl -fsS -o /dev/null "$staff_url/static/css/app.css"
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "$staff_url/?page=work"
+for route in applicant.php inquire.php visit.php storage/ config/; do
+    curl -sS -o /dev/null -w '%{http_code} %{url_effective}\n' "$staff_url/$route"
+done
+~~~
+
+Expect a sign-in redirect for the workspace and 404 for the five restricted paths. Sign in with the initial administrator, change the initial password, and verify that an unauthenticated request from outside the allowed networks receives 403 for the sign-in page. Named staff sign-in requires HTTPS in the dedicated PHP-FPM pool.
+
+### Optional HTTPS applicant test host
+
+Use a separate DNS name and trusted certificate. The [applicant Nginx example](config/nginx-applicant.conf.example) serves only the applicant entry point and public static assets. Its access log omits query strings. Keep the host restricted to the test network and use fictional applicant records.
+
+1. Confirm that migrations 006 and 007 are applied and that the PHP-FPM service account can read the database configuration. Fresh installs include both migrations.
+2. Edit the installed CoCampus PHP-FPM pool and add `env[CRM_APPLICANT_FPM] = 1`. The staff People directory uses the same pool to read verified applicant records. Google sign-in also needs outbound HTTPS to Google and PHP's `allow_url_fopen`.
+3. Install and edit the applicant host file. Set the DNS name, certificate paths, test network ranges, and the same PHP-FPM socket used by the staff site.
+
+~~~sh
+php_version=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+sudoedit "/etc/php/$php_version/fpm/pool.d/cocampus.conf"
+sudo install -m 0644 config/nginx-applicant.conf.example /etc/nginx/sites-available/cocampus-applicant.conf
+sudoedit /etc/nginx/sites-available/cocampus-applicant.conf
+sudo ln -s /etc/nginx/sites-available/cocampus-applicant.conf /etc/nginx/sites-enabled/cocampus-applicant.conf
+sudo "php-fpm$php_version" -t && sudo nginx -t &&
+    sudo systemctl reload "php$php_version-fpm" && sudo systemctl reload nginx
+~~~
+
+4. Configure [email verification](#email-and-password-registration) or [Google sign-in](#applicant-registration-and-google-sign-in) in the staff CRM. The applicant endpoint returns 503 until at least one sign-in method is configured.
+5. From an allowed test network run `curl -fsS -o /dev/null https://apply.example.invalid/applicant.php` with your applicant host. Complete registration with a fictional account and verify it appears in **People**. Check that `/index.php`, `/login.php`, `/inquire.php`, and `/visit.php` return 404 on the applicant host.
+
+The pilot supports staff sign-in, CRM configuration, recruitment event plans, and optional verified applicant accounts. Admissions and scholarship submissions, public recruitment intake, and password recovery are outside this pilot.
 
 ## Development conventions
 
@@ -257,7 +350,7 @@ The configured starting resource versions (academic periods 16, academic program
 
 The diagnostic uses native PowerShell HTTP support without new PHP dependencies. It can be run from Windows PowerShell or PowerShell 7. The user verified TEST authentication and HTTP 200 responses for academic periods v16.1.0 and academic programs v15.2.0. Automated checks use synthetic credentials and responses.
 
-The environment label may be `TEST` or a descriptive name such as `Best CRM TEST`; labels containing PROD/Production are rejected. Region and URL checks accept surrounding whitespace and a trailing URL slash, while retaining the fixed U.S. HTTPS host. Individual errors identify the setting that needs correction without printing its value. Use `./scripts/test-ethos.ps1 -ConfigurationOnly` to validate local settings without network requests, and `./tests/ethos-diagnostic.ps1` for mock-only regression checks.
+The environment label may be `TEST` or a descriptive name such as `CoCampus TEST`; labels containing PROD/Production are rejected. Region and URL checks accept surrounding whitespace and a trailing URL slash, while retaining the fixed U.S. HTTPS host. Individual errors identify the setting that needs correction without printing its value. Use `./scripts/test-ethos.ps1 -ConfigurationOnly` to validate local settings without network requests, and `./tests/ethos-diagnostic.ps1` for mock-only regression checks.
 
 Resource discovery is optional: a failure on `/available-resources` produces a warning and does not prevent the Terms/Programs GET checks. Use `./scripts/test-ethos.ps1 -SkipDiscovery` to test those resources directly. Each resource is tested independently and the result table is printed before any aggregate failure. Successful authentication is reported separately from resource access failures. Redirects remain disabled; some Windows PowerShell redirect errors omit the HTTP response, so the diagnostic recognizes that case without printing tokens or raw response bodies.
 
@@ -491,4 +584,4 @@ In the form editor, choose **Address** from the toolbar or from **Question type*
 
 Admissions Admin and Administrator can configure answer-based rules in **Configuration → Workflows**. See [Admissions workflow usage and limits](modules/Workflows/README.md) for conditions, derived Colleague export values, supplemental checklists, email drafts, publication, testing and rollback. Email delivery and document uploads are not connected.
 
-Administrators can use **CRM Configuration** to turn Admissions, Recruitment, Scholarships and Employment Outcomes on or off without deleting their records. Employment Outcomes defaults off and is a foundation only. See [the module notes](modules/EmploymentOutcomes/README.md) for routes, permissions, schema relationships, reuse contracts and deferred work. Migration `004_employment_outcomes.sql` is not applied automatically.
+Administrators can use **CRM Configuration → Site Management → Modules** to turn Admissions, Recruitment, Scholarships and Employment Outcomes on or off without deleting their records. Employment Outcomes defaults off and is a foundation only. See [the module notes](modules/EmploymentOutcomes/README.md) for routes, permissions, schema relationships, reuse contracts and deferred work. Migration `004_employment_outcomes.sql` is not applied automatically.

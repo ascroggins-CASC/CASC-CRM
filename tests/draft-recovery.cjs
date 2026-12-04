@@ -12,7 +12,7 @@ class Node {
     contains(target) { return target === this || this.children.some(child => child.contains(target)); }
     dispatchEvent() {}
 }
-const key = 'best-crm:recovery:test:application:new';
+const key = 'cocampus:recovery:test:application:new';
 function setup({storage = new Map(), version = 'one', post = false, receipt = [], denied = false, alternateKey = key, branchHidden = false, remoteLookup = null} = {}) {
     const form = new Node('form'); form.dataset = {draftKey: alternateKey, draftSlot: 'application:new', draftVersion: version, draftPost: String(post), currentStep: '1'};
     const field = (name, type, value = '') => Object.assign(new Node(type === 'textarea' ? 'textarea' : 'input'), {name, type, value, checked: false, disabled: false});
@@ -48,13 +48,27 @@ const changed = setup({storage: first.storage, version: 'two'});
 assert.equal(changed.name.value, ''); assert.match(changed.status.textContent, /changed/);
 changed.name.value = 'Do not overwrite'; changed.form.fire('input'); changed.flush(); assert.equal(JSON.parse(first.storage.get(key)).version, 'one');
 changed.button('Restore matching answers').fire('click'); assert.equal(changed.name.value, 'Latest keystroke'); assert.ok(first.storage.get(key + ':previous')); assert.equal(JSON.parse(first.storage.get(key)).version, 'two');
-const resumedSession = setup({storage: first.storage, version: 'two', alternateKey: 'best-crm:recovery:new-session:application:new'});
+const resumedSession = setup({storage: first.storage, version: 'two', alternateKey: 'cocampus:recovery:new-session:application:new'});
 assert.match(resumedSession.status.textContent, /earlier demo session/); assert.equal(resumedSession.name.value, '');
 resumedSession.button('Restore matching answers').fire('click'); assert.equal(resumedSession.name.value, 'Latest keystroke');
 const conflict = setup(); conflict.name.value = 'My unsaved work'; conflict.form.fire('input');
 conflict.events.storage({key, newValue: JSON.stringify({writer: 'another-tab'})}); conflict.flush(); assert.equal(conflict.storage.has(key), false); assert.match(conflict.status.textContent, /Another tab/);
 const submission = setup(); submission.name.value = 'Retain until receipt'; submission.form.fire('submit', {defaultPrevented: false}); assert.ok(submission.storage.has(key));
 const confirmed = setup({storage: submission.storage, receipt: [key]}); assert.equal(confirmed.name.value, ''); assert.equal(confirmed.storage.has(key), false, 'Server-confirmed draft not cleared');
+const legacyKey = 'best-crm:recovery:test:application:new';
+const legacySlot = 'best-crm:recovery-slot:application:new';
+const legacyStorage = new Map([[legacyKey, JSON.stringify(saved)], [legacySlot, legacyKey]]);
+const renamed = setup({storage: legacyStorage});
+assert.equal(renamed.name.value, 'Offline answer', 'A draft from before the rename was lost');
+const renamedSession = setup({storage: legacyStorage, alternateKey: 'cocampus:recovery:new-session:application:new'});
+assert.match(renamedSession.status.textContent, /earlier demo session/);
+renamedSession.button('Restore matching answers').fire('click');
+assert.equal(renamedSession.name.value, 'Offline answer');
+assert.equal(setup({storage: legacyStorage, alternateKey: 'cocampus:recovery:new-session:application:new', receipt: ['cocampus:recovery:new-session:application:new']}).name.value, '');
+const discardedLegacy = setup({storage: new Map([[legacyKey, JSON.stringify(saved)], [legacySlot, legacyKey]])});
+discardedLegacy.button('Discard saved draft').fire('click');
+assert.equal(discardedLegacy.storage.has(legacyKey), false);
+assert.equal(discardedLegacy.storage.has(legacySlot), false);
 const denied = setup({denied: true}); denied.form.fire('input'); denied.flush(); assert.match(denied.status.textContent, /unavailable/);
 const discard = setup(); discard.name.value = 'Unsaved'; discard.form.fire('input'); discard.button('Discard saved draft').fire('click'); discard.flush(); assert.equal(discard.storage.has(key), false);
 console.log('Browser draft recovery passed: offline saves, reload/unload, radio groups, security exclusions, schema changes, earlier sessions, tab conflicts, server receipts, storage failure, and discard.');

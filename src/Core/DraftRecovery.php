@@ -8,7 +8,7 @@ final class DraftRecovery
     public static function key(string $area, string $record = 'new'): string
     {
         $_SESSION['draft_recovery_namespace'] ??= bin2hex(random_bytes(16));
-        return 'best-crm:recovery:' . $_SESSION['draft_recovery_namespace'] . ':' . $area . ':' . $record;
+        return 'cocampus:recovery:' . $_SESSION['draft_recovery_namespace'] . ':' . $area . ':' . $record;
     }
 
     public static function version(array $schema, string|int $revision = 0): string

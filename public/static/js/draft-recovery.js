@@ -1,12 +1,23 @@
 (function () {
     'use strict';
+    var namespace = 'cocampus:', legacyNamespace = 'best-crm:';
+    var prefix = namespace + 'recovery:', legacyPrefix = legacyNamespace + 'recovery:';
     var receipts = document.getElementById('draft-recovery-receipts');
     if (receipts) {
-        try { JSON.parse(receipts.textContent).forEach(function (key) { if (typeof key === 'string' && key.startsWith('best-crm:recovery:')) { localStorage.removeItem(key); } }); } catch (_) {}
+        try {
+            JSON.parse(receipts.textContent).forEach(function (key) {
+                if (typeof key !== 'string' || (!key.startsWith(prefix) && !key.startsWith(legacyPrefix))) { return; }
+                var suffix = key.slice(key.indexOf(':') + 1);
+                localStorage.removeItem(namespace + suffix);
+                localStorage.removeItem(legacyNamespace + suffix);
+            });
+        } catch (_) {}
     }
     document.querySelectorAll('form[data-draft-key]').forEach(function (form) {
         var key = form.dataset.draftKey, version = form.dataset.draftVersion;
-        var slot = 'best-crm:recovery-slot:' + form.dataset.draftSlot, sourceKey = key, earlierSession = false;
+        var slot = namespace + 'recovery-slot:' + form.dataset.draftSlot;
+        var legacySlot = legacyNamespace + 'recovery-slot:' + form.dataset.draftSlot;
+        var legacyKey = legacyPrefix + key.slice(prefix.length), sourceKey = key, earlierSession = false;
         var writer = window.crypto.randomUUID(), timer, blocked = false, saved = false, recovery = null, raw = '', restoringChoices = 0;
         var box = document.createElement('div'); box.className = 'draft-recovery';
         var status = document.createElement('p'); status.className = 'muted'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
@@ -73,15 +84,22 @@
         }); restoreButton.hidden = true;
         var discardButton = button('Discard saved draft', function () {
             clearTimeout(timer); timer = null;
-            try { localStorage.removeItem(key); localStorage.removeItem(sourceKey); localStorage.removeItem(key + ':previous'); localStorage.removeItem(slot); } catch (_) { status.textContent = 'The saved browser draft could not be removed.'; return; }
+            try {
+                [key, legacyKey, sourceKey, key + ':previous', legacyKey + ':previous', slot, legacySlot].forEach(function (item) { localStorage.removeItem(item); });
+            } catch (_) { status.textContent = 'The saved browser draft could not be removed.'; return; }
             blocked = false; saved = false; recovery = null; raw = ''; restoreButton.hidden = true; downloadButton.hidden = true;
             status.textContent = 'Saved recovery copy discarded. Current answers remain in the form.';
         });
         try {
             raw = localStorage.getItem(key) || '';
             if (!raw) {
-                var priorKey = localStorage.getItem(slot);
-                if (priorKey && priorKey !== key && priorKey.startsWith('best-crm:recovery:')) { raw = localStorage.getItem(priorKey) || ''; sourceKey = priorKey; earlierSession = !!raw; }
+                // Once the new slot exists, it takes precedence even after a save receipt clears its draft.
+                var priorKey = localStorage.getItem(slot) || localStorage.getItem(legacySlot) || legacyKey;
+                if (priorKey !== key && (priorKey.startsWith(prefix) || priorKey.startsWith(legacyPrefix))) {
+                    raw = localStorage.getItem(priorKey) || '';
+                    sourceKey = priorKey;
+                    earlierSession = !!raw && priorKey !== legacyKey;
+                }
             }
             if (raw) {
                 try { recovery = JSON.parse(raw); } catch (_) {}
@@ -93,7 +111,7 @@
                 }
             }
             if (!raw) { message(); }
-            var earlier = localStorage.getItem(key + ':previous');
+            var earlier = localStorage.getItem(key + ':previous') || localStorage.getItem(legacyKey + ':previous');
             if (earlier && !blocked) { raw = earlier; downloadButton.hidden = false; }
         } catch (_) { status.textContent = 'Automatic browser saving is unavailable. Keep this tab open and use Save draft where available.'; }
         form.addEventListener('input', schedule); form.addEventListener('change', schedule);
@@ -103,7 +121,7 @@
         window.addEventListener('online', function () { if (!blocked) { message(); } });
         window.addEventListener('offline', function () { if (!blocked) { persist(); } });
         window.addEventListener('storage', function (event) {
-            if (event.key !== key) { return; }
+            if (event.key !== key && event.key !== sourceKey) { return; }
             if (!event.newValue) { blocked = true; clearTimeout(timer); raw = JSON.stringify(snapshot()); downloadButton.hidden = false; status.textContent = 'Another tab saved or discarded this draft. Download your current answers or reload before continuing.'; return; }
             try {
                 var other = JSON.parse(event.newValue);

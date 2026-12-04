@@ -27,7 +27,11 @@ final class DemoAccess
             throw new \RuntimeException('Unable to create demo session storage.');
         }
         session_save_path($path);
-        session_name(self::isLocalPreview() ? 'best_crm_local_demo' : 'best_crm_lan_demo');
+        $local = self::isLocalPreview();
+        $cookie = $local ? 'cocampus_local_demo' : 'cocampus_lan_demo';
+        $legacyCookie = $local ? 'best_crm_local_demo' : 'best_crm_lan_demo';
+        // Continue existing preview sessions, which can still hold application and inquiry records.
+        session_name(!isset($_COOKIE[$cookie]) && isset($_COOKIE[$legacyCookie]) ? $legacyCookie : $cookie);
         ini_set('session.use_strict_mode', '1');
         session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
         if (!session_start()) {

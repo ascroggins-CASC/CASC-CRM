@@ -81,6 +81,18 @@ async function role(role) { assert.equal((await request('?page=work', {action:'d
     assert.doesNotMatch(preview.body,/name="action" value="save-application"|data-draft-key=/);
     assert.equal((await request('?page=application-form-preview&id='+formId,{action:'save-application',csrf:await csrf(),form_id:formId,revision:'2',applicant_first_name:'Must not',applicant_last_name:'Save',status:'Draft'})).status,405);
     assert.equal(((await request('?page=admissions')).body.match(/<tr data-record/g)||[]).length,recordsBeforePreview.length,'Preview created an application');
+    const portalUrl='?page=application-form-preview&id='+formId+'&portal=1';
+    assert.match((await request(editUrl)).body,/Portal preview/);
+    const portal=await request(portalUrl);assert.equal(portal.status,200);
+    assert.match(portal.body,/<title>Admissions \| CoCampus<\/title>/);
+    assert.match(portal.body,/data-portal-preview/);
+    assert.match(portal.body,/name="color-scheme" content="light"/);
+    assert.doesNotMatch(portal.body,/theme-init\.js/);
+    assert.match(portal.body,/id="portal-preview-confirmation" hidden/);
+    assert.match(portal.body,/Given name as reported/);
+    assert.doesNotMatch(portal.body,/aria-label="Main navigation"|data-draft-key=|data-preview-navigation/);
+    assert.equal((await request(portalUrl,{action:'save-application',csrf:await csrf(),form_id:formId})).status,405);
+    assert.equal(((await request('?page=admissions')).body.match(/<tr data-record/g)||[]).length,recordsBeforePreview.length,'Portal preview created an application');
     assert.equal((await request('?page=application-form-preview&id=missing')).status,404);
     await role('admissions');
     const dashboard=await request('?page=admissions');
@@ -88,6 +100,7 @@ async function role(role) { assert.equal((await request('?page=work', {action:'d
     assert.match(dashboard.body,/data-application-chooser/);
     const chooser=await request('?page=application-start');assert.equal(chooser.status,200);assert.match(chooser.body,/International &lt;sample&gt;/);
     assert.equal((await request('?page=application-form-preview&id='+formId)).status,403);
+    assert.equal((await request(portalUrl)).status,403);
     const entry = await request('?page=application-edit&form=' + formId);
     const general = await request('?page=application-edit');
     assert.equal(entry.status,200); assert.match(entry.body,/Synthetic custom form/);

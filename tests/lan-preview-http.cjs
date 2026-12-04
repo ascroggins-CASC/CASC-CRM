@@ -34,7 +34,7 @@ function token(body) {const match=body.match(/name="csrf" value="([^"]+)"/);asse
 (async()=>{
     let result=await request('?page=work',{authenticated:false}); assert.equal(result.status,401);assert.match(result.challenge,/Basic/);
     result=await request('?page=work',{headers:{Authorization:'Basic '+Buffer.from('preview:wrong').toString('base64')}});assert.equal(result.status,401);
-    result=await request('?page=work'); assert.equal(result.status,200);assert.match(cookie,/^best_crm_lan_demo=/);
+    result=await request('?page=work'); assert.equal(result.status,200);assert.match(cookie,/^cocampus_lan_demo=/);
     assert.doesNotMatch(result.body,/class="nav admin-nav"/);
     const csrf=token(result.body);
     for(const page of ['api-config','users','theme','email','signin','migrations']) {

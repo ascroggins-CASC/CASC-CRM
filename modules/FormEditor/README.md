@@ -4,7 +4,7 @@
 
 The existing module list routes render this same view and remain the POST endpoints for creation and deletion. Editor, preview and save endpoints retain their existing module authorization, CSRF, revisions and snapshot behavior. No form data migration is involved.
 
-CRM Configuration contains Modules, Theme, Email, Sign-in and API connections as page navigation tabs. Existing URLs and request handlers remain intact, with CRM Configuration active in the sidebar for the entire group. These tabs remain global Administrator-only; this navigation change adds no configuration capabilities to placeholder settings.
+CRM Configuration has tabs for Site Management, Email, Staff sign-in, Applicant sign-in, and API connections. Within Site Management, administrators can switch between Theme and Modules. The CRM Configuration sidebar link stays active across these Administrator-only pages.
 
 ## Choices for one question
 
