@@ -26,13 +26,27 @@ server {
     # allow 192.0.2.0/24; # Replace with the actual staff or VPN network.
     deny all;
 
-    root /var/www/cocampus/public;
+    root /var/www/crm/public;
     autoindex off;
     disable_symlinks on from=$document_root;
     client_max_body_size 8m;
 
     location = / {
         rewrite ^ /index.php last;
+    }
+
+    # First-run setup. Replace the key and allow only the installer address.
+    location = /setup.php {
+        allow 127.0.0.1;
+        allow ::1;
+        # allow 192.0.2.10; # Replace with the installer IP address.
+        deny all;
+        try_files $uri =404;
+        include /etc/nginx/fastcgi.conf;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_param CRM_SETUP_KEY "REPLACE_WITH_RANDOM_KEY";
+        fastcgi_cache off;
+        fastcgi_pass unix:/run/php/cocampus.sock;
     }
 
     # The visitor inquiry fixture is only available on the built-in preview server.

@@ -10,8 +10,7 @@ final class StaffAuth
     public static function enabled(): bool { return StaffUsers::enabled(); }
     public static function start(): bool
     {
-        $fpm = self::allowsFpmRequest(PHP_SAPI, getenv('CRM_STAFF_FPM', true), $_SERVER['HTTPS'] ?? null);
-        if (!$fpm && !DemoAccess::isLocalPreview() && !LanPreview::networkAllowed()) { return false; }
+        if (!self::isFpmRequest() && !DemoAccess::isLocalPreview() && !LanPreview::networkAllowed()) { return false; }
         if (session_status() === PHP_SESSION_ACTIVE) { return true; }
         $directory = dirname(StaffUsers::path()) . '/staff-sessions-' . substr(hash('sha256', StaffUsers::path()), 0, 12);
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) { throw new \RuntimeException('Sign-in sessions are unavailable.', 503); }
@@ -27,6 +26,10 @@ final class StaffAuth
         if (!session_start()) { throw new \RuntimeException('Sign-in session could not start.', 503); }
         $_SESSION['staff_csrf'] ??= bin2hex(random_bytes(32));
         return true;
+    }
+    public static function isFpmRequest(): bool
+    {
+        return self::allowsFpmRequest(PHP_SAPI, getenv('CRM_STAFF_FPM', true), $_SERVER['HTTPS'] ?? null);
     }
     public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https): bool
     {

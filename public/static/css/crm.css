@@ -947,3 +947,7 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 .scholarship-sample-details dd { color: var(--muted); margin: 3px 0 0; }
 .scholarship-sample-details h3 { margin: 0 0 6px; }
 .scholarship-sample-details p { max-width: 72ch; line-height: 1.65; }
+.crm-setup { width: min(100% - 32px, 760px); margin: 32px auto; }
+.crm-setup fieldset { min-inline-size: 0; border: 1px solid var(--border); border-radius: 10px; margin: 20px 0 0; padding: 12px 16px 4px; }
+.crm-setup legend { padding-inline: 6px; font-weight: 650; }
+.crm-setup summary { cursor: pointer; margin-block: 8px; }

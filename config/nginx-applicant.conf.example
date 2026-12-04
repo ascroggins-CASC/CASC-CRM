@@ -19,7 +19,7 @@ server {
     # allow 192.0.2.0/24; # Replace with the authorized test or VPN network.
     deny all;
 
-    root /var/www/cocampus/public;
+    root /var/www/crm/public;
     autoindex off;
     disable_symlinks on from=$document_root;
     client_max_body_size 8m;

@@ -9,9 +9,13 @@ final class StaffUsers
 {
     public static function path(): string { return getenv('CRM_STAFF_STORE') ?: dirname(__DIR__, 2) . '/storage/staff-users.json'; }
     public static function enabled(): bool { return is_file(self::path()) || is_file(self::path() . '.enabled'); }
-    private static function hash(string $password): string
+    private static function validatePassword(string $password): void
     {
         if (strlen($password) > 128 || preg_match('/\A.{12,}\z/usD', $password) !== 1 || str_contains($password, "\0")) { throw new \RuntimeException('Use at least 12 characters and no more than 128 bytes for the password.', 422); }
+    }
+    private static function hash(#[\SensitiveParameter] string $password): string
+    {
+        self::validatePassword($password);
         return password_hash($password, PASSWORD_ARGON2ID);
     }
     private static function read(): array
@@ -48,9 +52,16 @@ final class StaffUsers
     private static function publicUser(array $user): array { unset($user['password_hash']); return $user; }
     public static function all(): array { return array_map(self::publicUser(...), self::read()['users']); }
     public static function get(string $id): ?array { return self::all()[$id] ?? null; }
-    public static function bootstrap(array $input, string $password): void
+    public static function validateBootstrap(array $input, #[\SensitiveParameter] string $password): void
     {
-        if (PHP_SAPI !== 'cli') { throw new \RuntimeException('Initialize staff sign-in from the native CLI.', 403); }
+        self::details($input);
+        self::validatePassword($password);
+    }
+    public static function bootstrap(array $input, #[\SensitiveParameter] string $password): void
+    {
+        if (PHP_SAPI !== 'cli' && !(class_exists(\App\Core\SetupAccess::class, false) && \App\Core\SetupAccess::authorized())) {
+            throw new \RuntimeException('Staff initialization requires installer authorization.', 403);
+        }
         self::transaction(static function (array &$data) use ($input, $password): void {
             if ($data['users'] !== []) { throw new \RuntimeException('Staff sign-in is already initialized.', 409); }
             self::saveInto($data, '', array_replace($input, ['roles' => ['admin']]), 0, $password);
@@ -68,12 +79,7 @@ final class StaffUsers
         $existing = $id !== '' ? ($data['users'][$id] ?? null) : null;
         if ($id !== '' && !$existing) { throw new \RuntimeException('User not found.', 404); }
         if (($existing['revision'] ?? 0) !== $revision) { throw new \RuntimeException('This user changed in another tab. Reload before saving.', 409); }
-        $fields = [];
-        foreach (['first_name' => 64, 'last_name' => 64, 'username' => 64, 'email' => 254] as $key => $limit) {
-            if (!is_string($input[$key] ?? null) || trim($input[$key]) === '' || strlen($input[$key]) > $limit || preg_match('/[\x00-\x1F\x7F]/', $input[$key])) { throw new \RuntimeException('Enter valid staff details within the field limits.', 422); }
-            $fields[$key] = trim($input[$key]);
-        }
-        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/D', $fields['username']) || !filter_var($fields['email'], FILTER_VALIDATE_EMAIL)) { throw new \RuntimeException('Enter a valid username and email address.', 422); }
+        $fields = self::details($input);
         $roles = DemoUsers::normalizeRoles($input['roles'] ?? null);
         foreach ($data['users'] as $otherId => $other) {
             if ($otherId !== $id && (strcasecmp($fields['username'], $other['username']) === 0 || strcasecmp($fields['email'], $other['email']) === 0)) { throw new \RuntimeException('That username or email is already assigned, including inactive users.', 422); }
@@ -87,6 +93,16 @@ final class StaffUsers
         $data['users'][$id] = ['id' => $id] + $fields + ['roles' => $roles, 'active' => $existing['active'] ?? true, 'revision' => ($existing['revision'] ?? 0) + 1,
             'auth_version' => ($existing['auth_version'] ?? 1) + ($securityChange ? 1 : 0), 'password_hash' => $hash];
         return $id;
+    }
+    private static function details(array $input): array
+    {
+        $fields = [];
+        foreach (['first_name' => 64, 'last_name' => 64, 'username' => 64, 'email' => 254] as $key => $limit) {
+            if (!is_string($input[$key] ?? null) || trim($input[$key]) === '' || strlen($input[$key]) > $limit || preg_match('/[\x00-\x1F\x7F]/', $input[$key])) { throw new \RuntimeException('Enter valid staff details within the field limits.', 422); }
+            $fields[$key] = trim($input[$key]);
+        }
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/D', $fields['username']) || !filter_var($fields['email'], FILTER_VALIDATE_EMAIL)) { throw new \RuntimeException('Enter a valid username and email address.', 422); }
+        return $fields;
     }
     private static function protectAdmin(array $data, string $id, array $roles, bool $active): void
     {

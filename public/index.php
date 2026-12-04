@@ -32,6 +32,11 @@ use App\Modules\ValidationLists\DemoValidationLists;
 use App\Modules\Recruiting\DemoRecruitment;
 use App\Modules\Recruiting\DemoProspectLink;
 use App\Modules\Recruiting\DemoRecruitmentForms;
+if (!\App\Core\StaffAuth::enabled() && \App\Core\StaffAuth::isFpmRequest()) {
+    header('Cache-Control: no-store');
+    header('Location: ./setup.php', true, 303);
+    exit;
+}
 try {
     DemoAccess::start();
     if (\App\Core\StaffAuth::enabled()) { \App\Core\StaffAuth::requireUser(); }

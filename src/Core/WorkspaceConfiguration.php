@@ -96,7 +96,9 @@ final class WorkspaceConfiguration
     }
     public static function initialize(array $config): void
     {
-        if (PHP_SAPI !== 'cli') { throw new \RuntimeException('Initialize shared configuration from the native CLI.', 403); }
+        if (PHP_SAPI !== 'cli' && !(class_exists(SetupAccess::class, false) && SetupAccess::authorized())) {
+            throw new \RuntimeException('Workspace initialization requires installer authorization.', 403);
+        }
         self::validate($config);
         $lock = @fopen(self::path() . '.lock', 'c');
         if ($lock === false) { throw new \RuntimeException('Shared configuration is unavailable.', 503); }
