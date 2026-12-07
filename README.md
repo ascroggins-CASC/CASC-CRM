@@ -8,42 +8,47 @@ Have a Linux server with Nginx and PHP-FPM running, an HTTPS hostname and certif
 
 Have the database name and a dedicated CRM database account handy. The saved CRM account needs `SELECT`, `INSERT`, `UPDATE`, and `DELETE`. Creating the schema also needs `CREATE`, `ALTER`, and `CREATE VIEW` on that database. If the CRM account has only data permissions, supply a separate schema setup account in the wizard. Its credentials are used for setup only.
 
-Clone the repository to the server.
+Clone the repository to the server using its Git URL.
 
 ~~~sh
-git clone https://github.com/ascroggins-CASC/CASC-CRM.git /var/www/crm
+git clone YOUR_REPOSITORY_URL /var/www/crm
 ~~~
 
-Keep the checkout owned by the deployment account. Give the PHP-FPM worker write access to `/var/www/crm/storage` only. If you use the sample pool, create or reuse a Linux user and group named `cocampus` first, then prepare its private directories.
+Keep the checkout owned by the deployment account. Give the user running your existing PHP-FPM pool write access to the private storage directory only. Replace the user and group if your shared pool runs as something other than www-data.
 
 ~~~sh
-sudo install -d -o cocampus -g cocampus -m 0700 /var/www/crm/storage /var/www/crm/storage/runtime-tmp
+sudo install -d -o www-data -g www-data -m 0700 /var/www/crm/storage
 ~~~
 
-Configure the site using the [Nginx example](config/nginx.conf.example) and [PHP-FPM pool example](config/php-fpm.conf).
+Use the existing HTTPS site and PHP-FPM socket. The [Nginx example](config/nginx.conf.example) shows the CRM routes. In the site's PHP location, after the existing FastCGI include, add:
 
-- Point Nginx at `/var/www/crm/public`. Set your hostname, certificate paths, allowed staff networks, and PHP-FPM socket.
-- Use your running PHP-FPM service. Add the sample pool, or adapt an existing dedicated pool so it sets `env[CRM_STAFF_FPM] = 1` and uses a writable private temp directory. Match the socket in Nginx.
-- In Nginx’s `location = /setup.php` block, allow the installer’s IP and set `CRM_SETUP_KEY` to a random 32–128 character key. Use letters, numbers, underscores, or hyphens. Keep the key handy for the browser prompt.
-- Test the Nginx and PHP-FPM configurations and reload both services. This is the last server configuration step for the staff install.
+~~~nginx
+fastcgi_param CRM_STAFF_SITE 1;
+fastcgi_param CRM_SETUP_INSTALLER_IP 192.0.2.10;
+~~~
+
+Replace the example IP with the exact address Nginx sees for the installer's browser. If you use a separate PHP location for setup, put the staff parameter in both locations and the installer IP only in the setup location. Do not substitute a forwarded header or a proxy's shared address for the installer IP. Keep the HTTPS parameter from the existing FastCGI include and leave the socket pointed at your current pool. Test and reload Nginx.
 
 ## 2. Finish in the browser
 
 Open your CRM HTTPS URL. On a fresh installation it opens **Set up CoCampus**.
 
-1. Enter the setup key from Nginx.
-2. Enter the MariaDB database name and CRM account. Expand the optional settings for a Unix socket or separate schema credentials.
-3. Enter your campus name and choose the first administrator’s username and password.
-4. Select **Install CoCampus**. The wizard applies the schema to the empty database, initializes shared forms and lists, disables fictional sample records, and creates the administrator. It then sends you to staff sign-in and closes the setup route.
+1. Enter the MariaDB database name and CRM account. Expand the optional settings for a Unix socket or separate schema credentials.
+2. Enter your campus name and choose the first administrator’s username and password.
+3. Select **Install CoCampus**. The wizard applies the database schema, creates your administrator account, and opens staff sign-in. The workspace starts empty of demo records, forms, validation lists, field groups, and API connections.
 
 If installation stops, correct the reported problem and retry from the wizard using the same checkout and database. The wizard recognizes migrations it completed. For an existing CRM installation with data, use an upgrade procedure instead of first-run setup.
 
 ## 3. Configure optional features
 
-Sign in and open **CRM Configuration**. From there you can set branding and modules, add staff users under **Users**, and configure and test SMTP or IMAP. No mail credentials are required for staff setup.
+Sign in and open **CRM Configuration** to set branding and modules or configure mail. Add staff users under **Users**, build your campus forms in **Form Editor**, and create or import choices in **Validation lists**.
 
 For a verified applicant-account pilot, configure the separate [HTTPS applicant host](config/nginx-applicant.conf.example) during server configuration and enable `CRM_APPLICANT_FPM` in its PHP pool and the staff pool. Then choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Keep the applicant test host restricted to your test networks. Use fictional records while testing.
 
 The current pilot supports named staff logins, shared configuration, event plans, and optional verified applicant accounts. Admissions and scholarship submissions, public recruitment intake, and password recovery are outside the pilot.
 
-[Development, local previews, and integration notes](DEVELOPMENT.md)
+## Try the demo
+
+Use the [local demo instructions](DEVELOPMENT.md#run-the-interface-preview) in a separate checkout. The demo includes fictional records and example forms and lists. It runs on the PHP preview server without MariaDB.
+
+[Development and integration notes](DEVELOPMENT.md)

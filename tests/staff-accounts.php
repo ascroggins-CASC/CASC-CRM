@@ -14,6 +14,9 @@ $password = 'Synthetic password for tests!';
 try {
     $assert(StaffAuth::allowsFpmRequest('fpm-fcgi', '1', 'on'));
     $assert(!StaffAuth::allowsFpmRequest('fpm-fcgi', false, 'on'));
+    $assert(StaffAuth::allowsFpmRequest('fpm-fcgi', false, 'on', '1'));
+    $assert(!StaffAuth::allowsFpmRequest('fpm-fcgi', false, 'off', '1'));
+    $assert(!StaffAuth::allowsFpmRequest('cli-server', false, 'on', '1'));
     $assert(!StaffAuth::allowsFpmRequest('fpm-fcgi', '1', 'off'));
     $assert(!StaffAuth::allowsFpmRequest('cgi-fcgi', '1', 'on'));
     $assert(!StaffAuth::allowsFpmRequest('cli-server', '1', 'on'));

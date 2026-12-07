@@ -29,7 +29,12 @@ final class DemoRecruitmentForms
             ]];
     }
 
-    public static function forms(): array { self::seed(); return ['general' => $_SESSION['recruitment_form']] + ($_SESSION['recruitment_forms'] ?? []); }
+    public static function forms(): array
+    {
+        self::seed();
+        $general = $_SESSION['recruitment_form'];
+        return ($general === [] ? [] : ['general' => $general]) + ($_SESSION['recruitment_forms'] ?? []);
+    }
 
     public static function schema(string $formId = 'general'): array
     {

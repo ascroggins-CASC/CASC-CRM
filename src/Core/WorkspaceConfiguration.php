@@ -32,6 +32,9 @@ final class WorkspaceConfiguration
     }
     private static function validate(array $config): void
     {
+        if (array_key_exists('include_examples', $config) && !is_bool($config['include_examples'])) {
+            throw new \RuntimeException('The workspace example setting is invalid.', 503);
+        }
         if(isset($config['additional_forms'])) {
             if(!is_array($config['additional_forms']))throw new \RuntimeException('Module forms are invalid.',503);
             foreach($config['additional_forms'] as $module=>$forms) {
@@ -49,7 +52,8 @@ final class WorkspaceConfiguration
         foreach (['validation_lists','admissions_schema','admissions_forms','recruitment_schema','recruitment_forms','usage'] as $key) {
             if (!is_array($config[$key] ?? null)) { throw new \RuntimeException('Shared configuration is incomplete.', 503); }
         }
-        foreach (array_merge([$config['admissions_schema'], $config['recruitment_schema']], array_values($config['admissions_forms']), array_values($config['recruitment_forms'])) as $form) {
+        $generalForms = array_filter([$config['admissions_schema'], $config['recruitment_schema']], static fn (array $schema): bool => $schema !== []);
+        foreach (array_merge($generalForms, array_values($config['admissions_forms']), array_values($config['recruitment_forms'])) as $form) {
             if (!is_array($form) || !is_string($form['name'] ?? null) || !is_array($form['fields'] ?? null) || !is_int($form['revision'] ?? null)) { throw new \RuntimeException('Shared form definition is invalid.', 503); }
         }
         foreach ($config['validation_lists'] as $id => $list) { if (!is_array($list) || ($list['id'] ?? null) !== $id || !is_array($list['items'] ?? null) || !is_int($list['revision'] ?? null)) { throw new \RuntimeException('Shared validation list is invalid.', 503); } }
@@ -57,12 +61,15 @@ final class WorkspaceConfiguration
     public static function capture(): array
     {
         FormUsage::backfill($_SESSION);
-        return ['validation_lists' => $_SESSION['validation_lists'] ?? [], 'admissions_schema' => $_SESSION['application_demo']['schema'] ?? [],
+        $settings = isset($_SESSION['include_examples']) ? ['include_examples' => $_SESSION['include_examples']] : [];
+        return $settings + ['validation_lists' => $_SESSION['validation_lists'] ?? [], 'admissions_schema' => $_SESSION['application_demo']['schema'] ?? [],
             'admissions_forms' => $_SESSION['application_demo']['forms'] ?? [], 'recruitment_schema' => $_SESSION['recruitment_form'] ?? [],
             'recruitment_forms' => $_SESSION['recruitment_forms'] ?? [], 'usage' => $_SESSION['validation_list_usage'] ?? [], 'form_usage' => $_SESSION['form_usage'] ?? [], 'additional_forms'=>$_SESSION['additional_forms'] ?? []];
     }
     private static function apply(array $config): void
     {
+        unset($_SESSION['include_examples']);
+        if (isset($config['include_examples'])) { $_SESSION['include_examples'] = $config['include_examples']; }
         $_SESSION['validation_lists'] = $config['validation_lists'];
         $_SESSION['additional_forms'] = $config['additional_forms'] ?? [];
         $_SESSION['application_demo']['schema'] = $config['admissions_schema'];
@@ -94,11 +101,15 @@ final class WorkspaceConfiguration
             });
         }
     }
-    public static function initialize(array $config): void
+    public static function initialize(?array $config = null): void
     {
         if (PHP_SAPI !== 'cli' && !(class_exists(SetupAccess::class, false) && SetupAccess::authorized())) {
             throw new \RuntimeException('Workspace initialization requires installer authorization.', 403);
         }
+        $config ??= ['include_examples' => false] + array_fill_keys([
+            'validation_lists', 'admissions_schema', 'admissions_forms',
+            'recruitment_schema', 'recruitment_forms', 'usage', 'form_usage', 'additional_forms',
+        ], []);
         self::validate($config);
         $lock = @fopen(self::path() . '.lock', 'c');
         if ($lock === false) { throw new \RuntimeException('Shared configuration is unavailable.', 503); }

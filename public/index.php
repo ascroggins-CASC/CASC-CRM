@@ -21,7 +21,7 @@ require dirname(__DIR__) . '/modules/ValidationLists/ApiResourceExplorer.php';
 require_once dirname(__DIR__) . '/modules/Users/DemoUsers.php';
 require dirname(__DIR__) . '/modules/Users/UserDirectory.php';
 require dirname(__DIR__) . '/src/Core/WorkspaceConfiguration.php';
-require dirname(__DIR__) . '/src/Core/SampleData.php';
+require_once dirname(__DIR__) . '/src/Core/SampleData.php';
 require dirname(__DIR__) . '/modules/ModuleForms/ModuleForms.php';
 require dirname(__DIR__) . '/modules/Recruiting/EventPlans.php';
 use App\Core\DemoAccess;
@@ -193,15 +193,32 @@ if ($page === 'users') {
 }
 $recruitmentErrors = [];
 $existingProspectId = is_string($_GET['prospect'] ?? null) ? $_GET['prospect'] : '';
-$inquiryFormId = is_string($_GET['form'] ?? 'general') ? ($_GET['form'] ?? 'general') : '';
-if ((in_array($page, ['recruitment-form', 'recruitment-form-preview'], true) && !isset(DemoRecruitmentForms::forms()[$id ?: 'general']))
-    || ($page === 'inquiry-new' && !isset(DemoRecruitmentForms::forms()[$inquiryFormId]))) { http_response_code(404); $page = 'not-found'; }
+$inquiryFormId = '';
+if (in_array($page, ['recruitment-form', 'recruitment-form-preview', 'inquiry-new'], true)) {
+    $inquiryForms = DemoRecruitmentForms::forms();
+    $requestedForm = $_GET['form'] ?? array_key_first($inquiryForms);
+    $inquiryFormId = is_string($requestedForm) ? $requestedForm : '';
+    if ($page === 'inquiry-new' && !isset($_GET['form']) && $inquiryForms === [] && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        header('Location: ' . page_url('inquiry-start'), true, 303); exit;
+    }
+    if (($page === 'inquiry-new' && !isset($inquiryForms[$inquiryFormId]))
+        || ($page !== 'inquiry-new' && !isset($inquiryForms[$id ?: 'general']))) {
+        http_response_code(404); $page = 'not-found';
+    }
+}
 if (($page === 'prospect' && DemoRecruitment::prospect($id) === null) || ($page === 'inquiry' && DemoRecruitment::inquiry($id) === null)
     || ($page === 'inquiry-new' && $existingProspectId !== '' && DemoRecruitment::prospect($existingProspectId) === null)) { http_response_code(404); $page = 'not-found'; }
 if (($formHubModule !== null && $canView('application-forms')) || in_array($page, ['admissions-workflows','admissions-workflow','admissions', 'application-edit', 'application-start', 'application-form', 'application-form-preview', 'application-forms', 'validation-lists', 'validation-list-edit','application-import'], true)) {
     DemoApplications::seed($demo);
-    if ((in_array($page, ['application-form', 'application-form-preview'], true) && $id !== '' && !isset(DemoApplications::forms()[$id]))
-        || ($page === 'application-edit' && $id === '' && (!is_string($_GET['form'] ?? 'general') || !isset(DemoApplications::forms()[$_GET['form'] ?? 'general'])))) { http_response_code(404); $page = 'not-found'; }
+    $applicationForms = DemoApplications::forms();
+    $applicationFormId = $_GET['form'] ?? array_key_first($applicationForms);
+    if ($page === 'application-edit' && $id === '' && !isset($_GET['form']) && $applicationForms === [] && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        header('Location: ' . page_url('application-start'), true, 303); exit;
+    }
+    if ((in_array($page, ['application-form', 'application-form-preview'], true) && !isset($applicationForms[$id ?: 'general']))
+        || ($page === 'application-edit' && $id === '' && (!is_string($applicationFormId) || !isset($applicationForms[$applicationFormId])))) {
+        http_response_code(404); $page = 'not-found';
+    }
     if (in_array($page,['application-edit','application-import'],true) && $id !== '' && DemoApplications::record($id) === null) {
         http_response_code(404);
         $page = 'not-found';

@@ -29,12 +29,14 @@ final class StaffAuth
     }
     public static function isFpmRequest(): bool
     {
-        return self::allowsFpmRequest(PHP_SAPI, getenv('CRM_STAFF_FPM', true), $_SERVER['HTTPS'] ?? null);
+        return self::allowsFpmRequest(PHP_SAPI, getenv('CRM_STAFF_FPM', true), $_SERVER['HTTPS'] ?? null,
+            $_SERVER['CRM_STAFF_SITE'] ?? null);
     }
-    public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https): bool
+    public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https, mixed $siteSetting = null): bool
     {
-        // Only the worker's environment can enable this mode. HTTPS is set by the local Nginx server.
-        return $sapi === 'fpm-fcgi' && $poolSetting === '1' && $https === 'on';
+        // The dedicated pool or an explicit local FastCGI parameter can enable staff mode.
+        // An HTTP request header would be prefixed with HTTP_ and is never consulted here.
+        return $sapi === 'fpm-fcgi' && $https === 'on' && ($poolSetting === '1' || $siteSetting === '1');
     }
     public static function user(): ?array
     {

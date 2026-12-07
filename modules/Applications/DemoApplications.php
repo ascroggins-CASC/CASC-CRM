@@ -29,6 +29,10 @@ final class DemoApplications
     {
         Lists::seed();
         if (isset($_SESSION['application_demo'])) {
+            if ($_SESSION['application_demo']['schema'] === []) {
+                $_SESSION['application_demo']['records'] ??= [];
+                return;
+            }
             if (empty($_SESSION['application_demo']['listsIntegrated'])) {
                 $_SESSION['application_demo']['schema'] = Lists::bindDefaults($_SESSION['application_demo']['schema']);
                 $_SESSION['application_demo']['schema']['revision']++;
@@ -65,7 +69,8 @@ final class DemoApplications
 
     public static function forms(): array
     {
-        return ['general' => $_SESSION['application_demo']['schema']] + ($_SESSION['application_demo']['forms'] ?? []);
+        $general = $_SESSION['application_demo']['schema'];
+        return ($general === [] ? [] : ['general' => $general]) + ($_SESSION['application_demo']['forms'] ?? []);
     }
 
     public static function schema(string $formId = 'general'): array

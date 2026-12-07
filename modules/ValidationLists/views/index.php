@@ -2,6 +2,9 @@
 <div class="notice">API lists use their saved connection and field mappings to load Colleague TEST choices. Review which values appear on forms after importing. Lists marked “Not imported” have not loaded live choices; Terms and Academic Programs retain sample choices until their first import. Local lists are maintained here.</div>
 <?php $statusNotice=$_SESSION['list_status_notice']??'';unset($_SESSION['list_status_notice']);if($statusNotice!==''): ?><p class="application-success" role="status"><?= e($statusNotice) ?></p><?php endif; ?>
 <?php if(!empty($applicationErrors)): ?><p class="application-errors" role="alert"><?= e(implode(' ',$applicationErrors)) ?></p><?php endif; ?>
+<?php if (\App\Modules\ValidationLists\DemoValidationLists::all() === []): ?>
+<section class="card admin-form-card"><p class="muted">No validation lists yet. Create a custom list or import reference choices from a configured connection.</p></section>
+<?php return; endif; ?>
 <section class="card"><div class="card-head"><h2>Validation lists</h2></div>
 <?php $filterLabel = 'sources'; $filterOptions = ['Custom', 'API']; require dirname(__DIR__, 3) . '/templates/partials-filters.php'; ?>
 <?php $formatAuditDate = static function ($value): string {
@@ -15,7 +18,7 @@
 <th scope="col" aria-sort="<?= $sortKey==='sortName'?'ascending':'none' ?>"><button type="button" class="table-sort-button" data-sort-column="<?= e($sortKey) ?>" data-sort-kind="<?= e($sortKind) ?>" data-sort-label="<?= e($sortLabel) ?>"><?= e($sortLabel) ?> <span data-sort-indicator aria-hidden="true"><?= $sortKey==='sortName'?'&#8593;':'&#8597;' ?></span></button></th>
 <?php endforeach; ?><th scope="col">Manage</th></tr></thead><tbody>
 <?php $sortedLists=\App\Modules\ValidationLists\DemoValidationLists::all();uasort($sortedLists,static fn($a,$b)=>strnatcasecmp($a['name'],$b['name'])?:strcmp($a['id'],$b['id']));foreach ($sortedLists as $list):
-    $used = count(array_filter(\App\Modules\Applications\DemoApplications::schema()['fields'], static fn ($field) => ($field['listId'] ?? '') === $list['id']));
+    $used = count(array_filter(\App\Modules\Applications\DemoApplications::forms()['general']['fields'] ?? [], static fn ($field) => ($field['listId'] ?? '') === $list['id']));
     $activeCount = count(\App\Modules\ValidationLists\DemoValidationLists::active($list));
     $sourceLabel = $list['source'] === 'local' ? 'Custom' : 'API';
     $deleteBlocker = \App\Modules\ValidationLists\DemoValidationLists::deletionBlocker($list['id']);

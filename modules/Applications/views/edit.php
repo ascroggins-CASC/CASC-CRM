@@ -1,10 +1,11 @@
 <?php
 $existing = $id !== '' ? \App\Modules\Applications\DemoApplications::record($id) : null;
-$formId = $existing['form_id'] ?? ($existing !== null ? 'general' : ($_GET['form'] ?? 'general'));
+$formId = $existing['form_id'] ?? ($existing !== null ? 'general' : $applicationFormId);
 $schema = $existing['schema'] ?? \App\Modules\Applications\DemoApplications::schema($formId);
 $draftSlot = $id ?: ($formId === 'general' ? 'new' : 'new-' . $formId);
 $recoverySchema = $schema + ['identityFields' => 3];
 if ($existing === null && \App\Core\SampleData::disabled()) { $recoverySchema['fixtureDataRemoved'] = true; }
+$canOpenFormEditor = $canView('application-form') && isset(\App\Modules\Applications\DemoApplications::forms()[$formId]);
 $scalar = static fn ($value): string => is_string($value) ? $value : '';
 $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 $profile = \App\Modules\Applications\DemoApplicantProfile::current();
@@ -61,5 +62,5 @@ $identityInputs = [
         <div class="application-save-bar"><span class="muted small">* Required before review. Drafts can be incomplete.</span><div data-step-actions><button type="submit" class="btn" name="status" value="Draft" data-step-draft formnovalidate>Save draft</button><button type="submit" class="btn btn-primary" name="status" value="Ready for review" data-step-submit>Save as ready for review</button></div></div>
     </section>
 </form>
-<aside class="application-entry-note"><h2>A little at a time.</h2><p class="muted">A draft only needs an applicant name. Required fields are checked when you mark the application ready for review.</p><div class="notice">Fictional data only. Saved forms and records belong to this browser’s demo session.</div><p class="muted small">Each application keeps the version of the form it started with, so later form edits won’t remove existing answers.</p><?php if ($canView('application-form')): ?><a class="small" href="<?= e(page_url('application-form', $formId)) ?>">Open the form editor &rarr;</a><?php endif; ?></aside>
+<aside class="application-entry-note"><h2>A little at a time.</h2><p class="muted">A draft only needs an applicant name. Required fields are checked when you mark the application ready for review.</p><div class="notice">Fictional data only. Saved forms and records belong to this browser’s demo session.</div><p class="muted small">Each application keeps the version of the form it started with, so later form edits won’t remove existing answers.</p><?php if ($canOpenFormEditor): ?><a class="small" href="<?= e(page_url('application-form', $formId)) ?>">Open the form editor &rarr;</a><?php endif; ?></aside>
 </div>

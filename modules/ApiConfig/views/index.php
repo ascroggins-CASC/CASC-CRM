@@ -22,6 +22,7 @@ try {
 <?php if (!$showConnectionEditor): ?>
 <section class="card admin-form-card"><h2>Connections</h2><div class="table-wrap"><table class="table"><thead><tr><th scope="col">Connection</th><th scope="col">Connector</th><th scope="col">SIS profile</th><th scope="col">Credentials</th><th scope="col">Actions</th></tr></thead><tbody>
 <?php foreach ($connections as $connection): ?><tr><td><?= e($connection['name']) ?></td><td>Ellucian Ethos</td><td><?= $connection['sis'] === 'banner' ? 'Banner - setup / previews' : 'Colleague' ?></td><td><?= $connection['configured'] ? 'Key configured' : 'Key needed' ?></td><td><a class="btn" href="<?= e(page_url('api-config') . '&connection=' . rawurlencode($connection['id'])) ?>" aria-label="Edit <?= e($connection['name']) ?>">Edit connection</a></td></tr><?php endforeach; ?>
+<?php if ($connections === []): ?><tr><td colspan="5" class="muted">No API connections have been added.</td></tr><?php endif; ?>
 </tbody></table></div></section>
 <?php require __DIR__.'/postal.php'; ?>
 <?php else: ?>

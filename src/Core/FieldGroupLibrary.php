@@ -5,6 +5,8 @@ use App\Modules\Applications\DemoApplications as Apps;
 use App\Modules\Applications\ApplicationValidation;
 use App\Modules\ValidationLists\DemoValidationLists as Lists;
 
+require_once __DIR__ . '/SampleData.php';
+
 /** Immutable group versions; updating a library entry never rewrites a consuming form. */
 final class FieldGroupLibrary
 {
@@ -35,7 +37,10 @@ final class FieldGroupLibrary
     }
     public static function get(string $id): array
     {
-        return self::all()[$id]??['id'=>$id,'revision'=>1,'archived'=>false,'versions'=>[1=>self::starter($id)]];
+        $saved = self::all()[$id] ?? null;
+        if ($saved !== null) { return $saved; }
+        if (!SampleData::includesExamples()) { throw new \RuntimeException('Field group not found.', 404); }
+        return ['id'=>$id,'revision'=>1,'archived'=>false,'versions'=>[1=>self::starter($id)]];
     }
     public static function schema(string $id): array { $group=self::get($id);return $group['versions'][$group['revision']]; }
     public static function definition(string $id,int $version): ?array
@@ -46,7 +51,8 @@ final class FieldGroupLibrary
     public static function listing(): array
     {
         $result=[];
-        foreach(array_unique(array_merge(array_keys(FormFieldGroups::definitions()),array_keys(self::all()))) as $id)$result[$id]=self::get($id);
+        $starters = SampleData::includesExamples() ? array_keys(FormFieldGroups::definitions()) : [];
+        foreach (array_unique(array_merge($starters, array_keys(self::all()))) as $id) { $result[$id] = self::get($id); }
         return $result;
     }
     private static function mutate(callable $operation): mixed

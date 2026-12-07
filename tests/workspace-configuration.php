@@ -10,8 +10,27 @@ use App\Modules\Recruiting\DemoRecruitmentForms as Forms;
 use App\Modules\ValidationLists\DemoValidationLists as Lists;
 $directory = sys_get_temp_dir() . '/crm-shared-config-' . bin2hex(random_bytes(8));
 mkdir($directory); putenv('CRM_WORKSPACE_CONFIG=' . $directory . '/configuration.json');
+putenv('CRM_STAFF_STORE=' . $directory . '/staff-users.json');
 $expect = static function (bool $condition, string $message): void { if (!$condition) { throw new RuntimeException($message); } };
 try {
+    putenv('CRM_WORKSPACE_CONFIG=' . $directory . '/clean.json');
+    $_SESSION = ['setup_proof' => 'private'];
+    Config::initialize();
+    $expect($_SESSION === ['setup_proof' => 'private'], 'Clean initialization changed the setup session');
+    $_SESSION = []; Config::load();
+    Apps::seed(['admissions' => []]); Forms::seed();
+    $expect(Apps::forms() === [] && Forms::forms() === [] && Lists::all() === [], 'Clean workspace loaded example forms or lists');
+    $expect(\App\Core\FieldGroupLibrary::listing() === [] && \App\Core\FormFieldGroups::catalog([], true) === [], 'Clean workspace displayed example field groups');
+    $groupId = \App\Core\FieldGroupLibrary::create('Campus group');
+    $expect(array_keys(\App\Core\FieldGroupLibrary::listing()) === [$groupId], 'Clean workspace hid the campus field group');
+    $firstForm = Apps::createForm('Campus application');
+    $firstList = Lists::save('', ['name'=>'Campus options','description'=>'','source'=>'local','resource'=>'','items'=>[]], 0);
+    Config::commit();
+    $_SESSION = []; Config::load();
+    $expect(array_keys(Apps::forms()) === [$firstForm] && array_keys(Lists::all()) === [$firstList['id']], 'Clean workspace did not keep its first custom form and list');
+    $expect(array_keys(\App\Core\FieldGroupLibrary::listing()) === [$groupId], 'Saving campus definitions restored example groups');
+
+    putenv('CRM_WORKSPACE_CONFIG=' . $directory . '/configuration.json');
     $_SESSION = ['staff_csrf' => 'private', 'staff_auth' => ['id' => 'private']];
     Apps::seed(require dirname(__DIR__) . '/src/Demo/data.php'); Forms::seed();
     $general = Forms::schema();
@@ -29,6 +48,7 @@ try {
     $expect(!str_contains($raw, 'visitor@example.test') && !str_contains($raw, 'staff_csrf') && !str_contains($raw, 'staff_auth'), 'Private records leaked into definitions');
     $_SESSION = ['retained_record' => ['answer'=>'unchanged']]; Config::load();
     $expect(Forms::schema($id)['name'] === 'Visit registration' && isset($_SESSION['retained_record']), 'Shared load lost forms or private records');
+    $expect(isset(\App\Core\FieldGroupLibrary::listing()['mailing-address']), 'An older workspace lost its starter field group');
     $list = Lists::get('student_type'); $list['items'][0]['label'] = 'New student'; Lists::save('student_type', $list, $list['revision']);
     $expect(Forms::schema($id)['revision'] === 3, 'Named form not invalidated by list change');
     Config::commit();

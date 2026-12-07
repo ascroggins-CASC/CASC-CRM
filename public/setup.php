@@ -16,7 +16,7 @@ header('Referrer-Policy: no-referrer');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
 $key = SetupAccess::key();
-if ($key === '' || SetupAccess::installed()) {
+if (($key === '' && !SetupAccess::trustedInstaller()) || SetupAccess::installed()) {
     http_response_code(404);
     exit('Page not found.');
 }
@@ -29,8 +29,7 @@ if (!in_array($method, ['GET', 'POST'], true)) {
 
 require dirname(__DIR__) . '/src/Core/Database.php';
 require dirname(__DIR__) . '/src/Core/WorkspaceConfiguration.php';
-require dirname(__DIR__) . '/modules/Applications/DemoApplications.php';
-require dirname(__DIR__) . '/modules/Recruiting/DemoRecruitmentForms.php';
+
 require dirname(__DIR__) . '/modules/Theme/ThemeSettings.php';
 require dirname(__DIR__) . '/modules/Setup/InitialSchema.php';
 require dirname(__DIR__) . '/modules/Setup/Installer.php';
@@ -62,7 +61,7 @@ if ($method === 'POST') {
         }
         if (($_POST['action'] ?? '') === 'unlock') {
             $candidate = $_POST['setup_key'] ?? '';
-            if (!is_string($candidate) || strlen($candidate) > 128 || !hash_equals($key, $candidate)) {
+            if ($key === '' || !is_string($candidate) || strlen($candidate) > 128 || !hash_equals($key, $candidate)) {
                 throw new RuntimeException('The setup key is incorrect.', 403);
             }
             session_regenerate_id(true);

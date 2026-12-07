@@ -10,7 +10,7 @@ require dirname(__DIR__) . '/modules/Recruiting/DemoRecruitment.php';
 require dirname(__DIR__) . '/modules/Recruiting/DemoRecruitmentForms.php';
 require dirname(__DIR__) . '/modules/Theme/ThemeSettings.php';
 require dirname(__DIR__) . '/src/Core/WorkspaceConfiguration.php';
-require dirname(__DIR__) . '/src/Core/SampleData.php';
+require_once dirname(__DIR__) . '/src/Core/SampleData.php';
 use App\Core\DemoAccess;
 use App\Modules\Applications\ApplicationValidation;
 use App\Modules\Recruiting\DemoRecruitment;
@@ -27,11 +27,12 @@ if (!in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'POST'], true)) {
 }
 DemoAccess::start();
 \App\Core\SampleData::apply();
-if (\App\Core\StaffAuth::enabled()) {
-    try { \App\Core\WorkspaceConfiguration::load(); }
-    catch (\RuntimeException) { http_response_code(503); exit('Inquiry forms are temporarily unavailable.'); }
-}
-$formId = is_string($_GET['form'] ?? 'general') ? ($_GET['form'] ?? 'general') : '';
+try { \App\Core\WorkspaceConfiguration::load(); }
+catch (\RuntimeException) { http_response_code(503); exit('Inquiry forms are temporarily unavailable.'); }
+$defaultForm = array_key_first(DemoRecruitmentForms::forms());
+if ($defaultForm === null) { http_response_code(404); exit('Recruitment inquiries are currently unavailable.'); }
+$requestedForm = $_GET['form'] ?? $defaultForm;
+$formId = is_string($requestedForm) ? $requestedForm : '';
 try { $schema = DemoRecruitmentForms::schema($formId); }
 catch (\RuntimeException) { http_response_code(404); exit('Inquiry form not found.'); }
 $visitorUrl = './inquire.php' . ($formId === 'general' ? '' : '?form=' . rawurlencode($formId));

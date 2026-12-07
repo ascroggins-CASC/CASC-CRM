@@ -22,7 +22,7 @@ The interface uses shared styles in `app.css`, with CRM-specific additions in `c
 
 ### Run the interface preview
 
-With PHP installed, run from the repository root:
+Use a separate checkout for the demo so its private workspace files are isolated from your server installation. With PHP installed, run from the repository root:
 
 ```sh
 php -S localhost:8000 -t public

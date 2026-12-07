@@ -35,7 +35,7 @@ server {
         rewrite ^ /index.php last;
     }
 
-    # First-run setup. Replace the key and allow only the installer address.
+    # First-run setup. Replace the example IP and allow only the installer address.
     location = /setup.php {
         allow 127.0.0.1;
         allow ::1;
@@ -44,9 +44,10 @@ server {
         try_files $uri =404;
         include /etc/nginx/fastcgi.conf;
         fastcgi_param HTTP_PROXY "";
-        fastcgi_param CRM_SETUP_KEY "REPLACE_WITH_RANDOM_KEY";
+        fastcgi_param CRM_STAFF_SITE 1;
+        fastcgi_param CRM_SETUP_INSTALLER_IP 192.0.2.10;
         fastcgi_cache off;
-        fastcgi_pass unix:/run/php/cocampus.sock;
+        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
     }
 
     # The visitor inquiry fixture is only available on the built-in preview server.
@@ -62,8 +63,9 @@ server {
         try_files $uri =404;
         include /etc/nginx/fastcgi.conf;
         fastcgi_param HTTP_PROXY "";
+        fastcgi_param CRM_STAFF_SITE 1;
         fastcgi_cache off;
-        fastcgi_pass unix:/run/php/cocampus.sock;
+        fastcgi_pass unix:/run/php/php8.5-fpm.sock;
     }
 
     location ~ ^/static/.+\.(?:css|js|svg|png|jpe?g|gif|webp|ico|woff2?)$ {

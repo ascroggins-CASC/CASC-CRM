@@ -10,6 +10,8 @@ final class SampleData
         return (getenv('CRM_STAFF_STORE') ? dirname(getenv('CRM_STAFF_STORE')) : dirname(__DIR__, 2) . '/storage') . '/sample-data-disabled';
     }
     public static function disabled(): bool { return is_file(self::path()); }
+
+    public static function includesExamples(): bool { return $_SESSION['include_examples'] ?? true; }
     public static function data(): array
     {
         return self::disabled() ? array_fill_keys(['people','admissions','scholarships','tasks','events','activity'], []) : require dirname(__DIR__) . '/Demo/data.php';

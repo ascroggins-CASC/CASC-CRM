@@ -2,7 +2,8 @@
 declare(strict_types=1);
 // Copy the service into an isolated fixture root; never read/write the campus configuration.
 $root = sys_get_temp_dir() . '/crm-api-config-' . bin2hex(random_bytes(8));
-foreach (['', '/config', '/modules', '/modules/ApiConfig', '/scripts'] as $directory) { mkdir($root . $directory); }
+foreach (['', '/config', '/modules', '/modules/ApiConfig', '/scripts', '/src', '/src/Core'] as $directory) { mkdir($root . $directory); }
+copy(dirname(__DIR__) . '/src/Core/SampleData.php', $root . '/src/Core/SampleData.php');
 copy(dirname(__DIR__) . '/modules/ApiConfig/EthosConfiguration.php', $root . '/modules/ApiConfig/EthosConfiguration.php');
 foreach (['ApiConnections.php', 'EthosResourceCatalog.php'] as $file) { copy(dirname(__DIR__) . '/modules/ApiConfig/' . $file, $root . '/modules/ApiConfig/' . $file); }
 require $root . '/modules/ApiConfig/EthosConfiguration.php';
@@ -13,7 +14,11 @@ $expect = static function ($ok, $message) { if (!$ok) { throw new RuntimeExcepti
 $reject = static function ($action) { $rejected = false; try { $action(); } catch (RuntimeException) { $rejected = true; } if (!$rejected) { throw new LogicException('Invalid configuration accepted'); } };
 try {
     $input = ['config_revision' => 'new', 'environment' => 'CoCampus TEST', 'api_key' => 'MOCK_TEST_KEY_123', 'academic-periods' => '16', 'academic-programs' => '15'];
+    $expect(isset(Connections::all()[Connections::DEFAULT]), 'Demo lost its example connection');
+    $_SESSION['include_examples'] = false;
+    $expect(Connections::all() === [], 'Clean workspace listed an unsaved example connection');
     Config::save($input);
+    $expect(isset(Connections::all()[Connections::DEFAULT]), 'Clean workspace hid a configured connection');
     $expect(Config::display()['keyConfigured'] && !isset(Config::display()['api_key']), 'Key exposed in display settings');
     $reject(static fn () => Config::save($input));
     $input['config_revision'] = Config::revision(); $input['api_key'] = ''; $input['environment'] = 'Updated TEST';
@@ -53,5 +58,6 @@ try {
 } finally {
     foreach (['/config/ethos.local.json', '/config/api-connections/api_banner.json', '/modules/ApiConfig/ApiConnections.php', '/modules/ApiConfig/EthosResourceCatalog.php', '/modules/ApiConfig/EthosConfiguration.php', '/scripts/ethos-admin.ps1'] as $file) { if (is_file($root . $file)) { unlink($root . $file); } }
     if (is_dir($root . '/config/api-connections')) { rmdir($root . '/config/api-connections'); }
-    foreach (['/modules/ApiConfig', '/modules', '/scripts', '/config', ''] as $directory) { rmdir($root . $directory); }
+    unlink($root . '/src/Core/SampleData.php');
+    foreach (['/modules/ApiConfig', '/modules', '/scripts', '/config', '/src/Core', '/src', ''] as $directory) { rmdir($root . $directory); }
 }

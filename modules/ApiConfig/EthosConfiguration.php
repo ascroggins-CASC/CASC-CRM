@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 namespace App\Modules\ApiConfig;
 
+use App\Core\SampleData;
+
+require_once dirname(__DIR__, 2) . '/src/Core/SampleData.php';
+
 final class EthosConfiguration
 {
     public const DEFAULT_CONNECTION = 'ethos-default';
@@ -18,7 +22,7 @@ final class EthosConfiguration
     public static function exists(string $connection): bool { return $connection === self::DEFAULT_CONNECTION || is_file(self::path($connection)); }
     public static function connections(): array
     {
-        $ids = [self::DEFAULT_CONNECTION];
+        $ids = SampleData::includesExamples() || is_file(self::path()) ? [self::DEFAULT_CONNECTION] : [];
         foreach (glob(dirname(__DIR__, 2) . '/config/api-connections/*.json') ?: [] as $path) { $id = basename($path, '.json'); if (preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $id) && $id !== self::DEFAULT_CONNECTION) { $ids[] = $id; } }
         $connections = [];
         foreach (array_slice($ids, 0, 20) as $id) { $settings = self::display($id); $connections[$id] = ['id' => $id, 'name' => $settings['connection_name'], 'provider' => $settings['provider'], 'sis' => $settings['sis'], 'configured' => $settings['keyConfigured']]; }

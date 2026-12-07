@@ -7,8 +7,7 @@ use App\Core\Database;
 use App\Core\SampleData;
 use App\Core\SetupAccess;
 use App\Core\WorkspaceConfiguration;
-use App\Modules\Applications\DemoApplications;
-use App\Modules\Recruiting\DemoRecruitmentForms;
+
 use App\Modules\Theme\ThemeSettings;
 use App\Modules\Users\StaffUsers;
 use PDO;
@@ -114,15 +113,7 @@ final class Installer
             }
             self::write(SampleData::path(), "Sample data disabled.\n");
             if (!WorkspaceConfiguration::available()) {
-                $setupSession = $_SESSION;
-                try {
-                    $_SESSION = ['sample_data_disabled' => true];
-                    DemoApplications::seed(SampleData::data());
-                    DemoRecruitmentForms::seed();
-                    WorkspaceConfiguration::initialize(WorkspaceConfiguration::capture());
-                } finally {
-                    $_SESSION = $setupSession;
-                }
+                WorkspaceConfiguration::initialize();
             }
             $theme = ThemeSettings::current();
             ThemeSettings::save(['theme_revision' => ThemeSettings::revision(), 'site_name' => $campus,

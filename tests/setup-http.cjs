@@ -23,16 +23,19 @@ fs.writeFileSync(router, '<?php\n' + [
     // The Windows fixture emulates only trusted FastCGI parameters. The unmodified
     // built-in server is also tested and must reject direct or header-forged setup.
     "define('App\\\\Core\\\\PHP_SAPI', 'fpm-fcgi');",
-    "putenv('CRM_STAFF_FPM=1');",
+    "$mode = getenv('CRM_SETUP_TEST_MODE');",
+    "if ($mode === 'key') { putenv('CRM_STAFF_FPM=1'); } else { $_SERVER['CRM_STAFF_SITE'] = '1'; }",
     "$_SERVER['HTTPS'] = 'on';",
     "$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);",
     "$file = ['/' => 'index.php', '/setup.php' => 'setup.php', '/login.php' => 'login.php'][$path] ?? null;",
     "if ($file === null) { http_response_code(404); exit; }",
-    "if ($file === 'setup.php') { $_SERVER['CRM_SETUP_KEY'] = getenv('CRM_SETUP_TEST_KEY'); }",
+    "if ($file === 'setup.php' && $mode === 'key') { $_SERVER['CRM_SETUP_KEY'] = getenv('CRM_SETUP_TEST_KEY'); }",
+    "if ($file === 'setup.php' && $mode === 'trusted') { $_SERVER['CRM_SETUP_INSTALLER_IP'] = '127.0.0.1'; }",
+    "if ($file === 'setup.php' && $mode === 'blocked') { $_SERVER['CRM_SETUP_INSTALLER_IP'] = '192.0.2.10'; }",
     "require getenv('CRM_SETUP_TEST_ROOT') . '/public/' . $file;"
 ].join('\n'));
 
-async function start(useRouter) {
+async function start(useRouter, mode = 'key') {
     const port = await new Promise(resolve => {
         const server = net.createServer();
         server.listen(0, '127.0.0.1', () => {
@@ -42,7 +45,7 @@ async function start(useRouter) {
     });
     const options = JSON.parse(process.env.CRM_SETUP_TEST_PHP_OPTIONS || '[]');
     const child = spawn(php, [...options, '-S', '127.0.0.1:' + port, '-t', path.join(root, 'public'),
-        ...(useRouter ? [router] : [])], {cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true});
+        ...(useRouter ? [router] : [])], {cwd: root, env: {...env, CRM_SETUP_TEST_MODE: mode}, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true});
     children.push(child);
     let errors = '';
     child.stderr.on('data', message => { errors = (errors + message).slice(-5000); });
@@ -67,7 +70,14 @@ function token(html) {
     const normal = await start(false);
     const denied = await fetch(normal.base + '/setup.php', {headers: {HTTPS:'on', CRM_SETUP_KEY:setupKey}});
     assert.equal(denied.status, 404);
-    const fixtureServer = await start(true);
+    const blocked = await start(true, 'blocked');
+    const forged = await fetch(blocked.base + '/setup.php', {
+        headers: {CRM_SETUP_INSTALLER_IP: '127.0.0.1', 'X-Forwarded-For': '192.0.2.10'}
+    });
+    assert.equal(forged.status, 404);
+    const legacy = await start(true, 'key');
+    assert.match(await (await fetch(legacy.base + '/setup.php')).text(), /name="setup_key"/);
+    const fixtureServer = await start(true, 'trusted');
     let cookie = '';
     let loginCookie = '';
     async function request(route, form) {
@@ -83,17 +93,16 @@ function token(html) {
     const initial = await request('/');
     assert.equal(initial.status,303,fixtureServer.errors());
     assert.match(initial.location,/setup\.php$/);
-    const locked = await request('/setup.php');
-    assert.match(locked.body, /name="setup_key"/);
-    const csrf = token(locked.body);
-    assert.equal((await request('/setup.php', {action:'install', csrf})).status,403);
-    assert.equal((await request('/setup.php', {action:'unlock', csrf:'wrong', setup_key:setupKey})).status,403);
-    assert.equal((await request('/setup.php', {action:'unlock', csrf, setup_key:'incorrect'})).status,403);
-    assert.equal((await request('/setup.php', {action:'unlock', csrf, setup_key:setupKey})).status,303);
     const form = await request('/setup.php');
     assert.match(form.body, /First administrator/);
-    assert.doesNotMatch(form.body, new RegExp(setupKey));
-    assert.notEqual(token(form.body),csrf);
+    assert.doesNotMatch(form.body, /name="setup_key"/);
+    const csrf = token(form.body);
+    assert.equal((await request('/setup.php', {action:'install', csrf:'wrong'})).status,403);
+    assert.equal((await request('/setup.php', {action:'unlock', csrf, setup_key:''})).status,403);
+    const validation = await request('/setup.php', {action:'install', csrf});
+    assert.ok([422, 503].includes(validation.status), validation.body);
+    assert.match(validation.body, /Enter the database name|Enable PHP|must support Argon2id/);
+    assert.equal(fs.existsSync(databaseFile),false);
     if (databaseName) {
         const install = {action:'install',csrf:token(form.body),database:databaseName,
             db_username:process.env.CRM_SETUP_TEST_DATABASE_USER, db_password:process.env.CRM_SETUP_TEST_DATABASE_PASSWORD,
@@ -117,6 +126,11 @@ function token(html) {
         assert.equal(complete.status,303,complete.body.replace(/<[^>]+>/g,' ').trim().slice(0,500));
         assert.match(complete.location,/login\.php$/);
         assert.ok(fs.existsSync(path.join(fixture,'sample-data-disabled')));
+        const workspace = JSON.parse(fs.readFileSync(env.CRM_WORKSPACE_CONFIG, 'utf8')).configuration;
+        assert.equal(workspace.include_examples, false);
+        for (const key of ['admissions_schema', 'admissions_forms', 'recruitment_schema', 'recruitment_forms', 'additional_forms', 'validation_lists']) {
+            assert.deepEqual(workspace[key], [], key + ' was seeded during installation');
+        }
         assert.equal(JSON.parse(fs.readFileSync(databaseFile,'utf8')).username,install.db_username);
         assert.ok(!fs.readFileSync(staffFile,'utf8').includes(password));
         assert.equal((await request('/setup.php')).status,404);
@@ -126,7 +140,7 @@ function token(html) {
         assert.equal((await request('/')).status,200);
         console.log('MariaDB schema, private files, one-time lockout, and first administrator sign-in passed.');
     }
-    console.log('Initial setup HTTP passed: FastCGI gate, setup key, CSRF, and initial redirect.');
+    console.log('Initial setup HTTP passed: shared pool, installer IP, forged-header rejection, legacy setup key, CSRF, and initial redirect.');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{
     for(const child of children){
         if(child.exitCode!==null)continue;

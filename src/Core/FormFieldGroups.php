@@ -69,7 +69,8 @@ final class FormFieldGroups
     {
         if(!$includeDisabled&&!self::enabled())return [];
         $result=[];
-        foreach(self::definitions() as $key=>$definition) {
+        $definitions = !$library || SampleData::includesExamples() ? self::definitions() : [];
+        foreach ($definitions as $key => $definition) {
             $fields=[];
             foreach($definition['slots'] as $slot=>$item) {
                 $field=['slot'=>$slot,'legacyId'=>$item['legacyId'],'crm'=>$item['crm'],'target'=>$item['target'],'allowedTypes'=>isset($item['reference'])?['text','select']:[$item['type']],'id'=>'','type'=>$item['type'],'label'=>$item['label'],'help'=>'','required'=>false,'options'=>[],'width'=>'half'];
