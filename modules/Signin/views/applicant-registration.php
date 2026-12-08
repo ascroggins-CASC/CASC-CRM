@@ -6,6 +6,7 @@ $registrationErrors = $registrationErrors ?? [];
 $googleProfile = $googleProfile ?? null;
 $verifiedEmail = $verifiedEmail ?? $googleProfile['email'] ?? null;
 $value = static fn (string $key): string => is_string($registrationValues[$key] ?? null) ? $registrationValues[$key] : '';
+
 $groups = [];
 foreach ($registrationSchema['fields'] as $field) {
     if ($field['type'] === 'section') {
@@ -37,7 +38,7 @@ foreach ($registrationSchema['fields'] as $field) {
             <legend><?= e($section['heading']['label']) ?></legend>
             <?php if ($section['heading']['help'] !== ''): ?><p class="muted small" id="applicant-<?= e($group) ?>-help"><?= e($section['heading']['help']) ?></p><?php endif; ?>
             <div class="applicant-registration-grid">
-            <?php foreach ($section['fields'] as $field):
+            <?php foreach ($section['fields'] as $index => $field):
                 $key = $field['id'];
                 if ($verifiedEmail !== null && in_array($key, ['email', 'confirm_email'], true)) { continue; }
                 $type = $field['type'];
@@ -51,6 +52,9 @@ foreach ($registrationSchema['fields'] as $field) {
                 $describedBy = $description !== '' ? ' aria-describedby="' . e($description) . '"' : '';
                 $width = $field['width'] === 'full' ? ' applicant-registration-wide' : '';
             ?>
+                <?php if (($section['fields'][$index + 1]['attachedTo'] ?? null) === $key): ?>
+                    <div class="applicant-registration-pair<?= $field['width'] === 'half' ? ' applicant-registration-pair-half' : '' ?>">
+                <?php endif; ?>
                 <div class="field<?= e($width) ?><?= $type === 'checkbox' ? ' applicant-registration-check-field' : '' ?>"
                     <?= in_array($key, ['city', 'state', 'international'], true) ? ' data-branch-field="' . e($key) . '"' : '' ?>
                     <?= $key === 'state' ? ' data-applicant-us-state' : '' ?>
@@ -68,7 +72,12 @@ foreach ($registrationSchema['fields'] as $field) {
                         <?php elseif ($type === 'password'): ?>
                             <div class="applicant-password-field">
                                 <input id="<?= e($id) ?>"<?= $name . $describedBy ?> type="password" autocomplete="new-password" minlength="8" maxlength="72"<?= $isEditor ? '' : ' required' ?>>
-                                <?php if (!$isEditor): ?><button type="button" class="btn" data-applicant-password aria-controls="<?= e($id) ?>" hidden>Show</button><?php endif; ?>
+                                <?php if (!$isEditor): ?>
+                                    <button type="button" class="applicant-password-toggle" data-applicant-password="<?= e($field['label']) ?>" aria-controls="<?= e($id) ?>" aria-label="<?= e('Show ' . $field['label']) ?>" hidden>
+                                        <span class="applicant-password-show-icon"><?= icon('eye') ?></span>
+                                        <span class="applicant-password-hide-icon"><?= icon('eye-off') ?></span>
+                                    </button>
+                                <?php endif; ?>
                             </div>
                         <?php else: ?>
                             <?php [, , $autocomplete, $limit] = ApplicantRegistration::CONTACT_FIELDS[$key]; ?>
@@ -77,6 +86,7 @@ foreach ($registrationSchema['fields'] as $field) {
                     <?php endif; ?>
                     <?php if ($help !== ''): ?><small class="muted" id="<?= e($id) ?>-help"><?= e($help) ?></small><?php endif; ?>
                 </div>
+                <?php if (isset($field['attachedTo'])): ?></div><?php endif; ?>
             <?php endforeach; ?>
             </div>
         </fieldset>

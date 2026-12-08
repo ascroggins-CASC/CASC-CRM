@@ -6,13 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <title><?= e($title) ?> | <?= e($campusName) ?></title>
-    <?php $initialPalette = \App\Modules\Theme\ThemeColors::PALETTES[$siteTheme['palette']]; ?>
+    <?php $initialPalette = \App\Modules\Theme\ThemeSettings::paletteColors($siteTheme); ?>
     <style id="initial-theme">
         :root { --bg: <?= e($initialPalette['light']['bg']) ?>; background: var(--bg); color-scheme: light; }
         :root[data-theme="dark"] { --bg: <?= e($initialPalette['dark']['bg']) ?>; color-scheme: dark; }
     </style>
     <script><?php readfile(dirname(__DIR__) . '/public/static/js/theme-init.js'); ?></script>
-    <?php if ($page === 'theme'): ?><script src="static/js/image-upload.js" defer></script><script src="static/js/theme-icons.js" defer></script><?php endif; ?>
+    <?php if ($page === 'theme'): ?>
+        <link rel="stylesheet" href="static/css/validation-lists.css">
+        <script src="static/js/info-help.js" defer></script>
+        <script src="static/js/image-upload.js" defer></script>
+        <script src="static/js/theme-icons.js" defer></script>
+    <?php endif; ?>
     <link rel="icon" href="<?= e($siteTheme['favicon'] ?? 'static/favicon.svg') ?>">
     <link rel="stylesheet" href="static/css/app.css">
     <link rel="stylesheet" href="static/css/crm.css">
@@ -104,6 +109,7 @@
             </div>
         </header>
         <main class="content" id="main-content" tabindex="-1">
+
             <?php if ($localPreview && !$signedInUser): ?>
             <div class="demo-banner"><span><strong>Demo</strong> <?= in_array($page, ['theme', 'api-config'], true) ? 'Local TEST workspace. Settings on this page are saved privately on this computer.' : ($recruitmentPage ? 'Fictional prospects and inquiries save in this demo session. Public intake, accounts, and email are not connected.' : ($applicationPage ? 'Forms and applications save in this demo session. Colleague reference lists can be imported separately.' : 'Fictional records · Nov 6, 2026 · Task completion and check-in reset when you reload.')) ?></span></div>
             <?php endif; ?>

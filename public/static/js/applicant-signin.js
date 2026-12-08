@@ -27,7 +27,7 @@
             button.addEventListener('click', () => {
                 const show = field.type === 'password';
                 field.type = show ? 'text' : 'password';
-                button.textContent = show ? 'Hide' : 'Show';
+                button.setAttribute('aria-label', (show ? 'Hide ' : 'Show ') + button.dataset.applicantPassword);
             });
         });
     }
@@ -40,10 +40,9 @@
     const registrationFrame = registrationDialog.querySelector('iframe');
     const fallbackClose = registrationDialog.querySelector('[data-applicant-close-registration]');
     function closeRegistrationEditor() {
-        const builder = registrationFrame.contentDocument;
-        if (builder?.querySelector('#save-form:disabled')) return;
-        if (builder?.querySelector('#form-editor.has-changes') && !window.confirm('Close the form editor and discard unsaved form changes?')) return;
-        registrationDialog.close();
+        const closeButton = registrationFrame.contentDocument?.querySelector('[data-applicant-close-registration]');
+        if (closeButton && fallbackClose.hidden) closeButton.click();
+        else registrationDialog.close();
     }
     registrationLink.addEventListener('click', event => {
         if (typeof registrationDialog.showModal !== 'function' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -64,15 +63,9 @@
         const closeButton = builder?.querySelector('[data-applicant-close-registration]');
         if (closeButton) {
             if (document.activeElement === fallbackClose) builder.querySelector('.designer-command-bar h1').focus();
-            closeButton.addEventListener('click', closeRegistrationEditor);
             fallbackClose.hidden = true;
         }
-        builder?.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !builder.querySelector('dialog[open]')) {
-                event.preventDefault();
-                closeRegistrationEditor();
-            }
-        });
+        builder?.addEventListener('form-editor:close', () => registrationDialog.close());
         builder?.addEventListener('form-editor:saved', event => {
             const {schema, registrationPreview} = event.detail;
             if (typeof registrationPreview !== 'string') return;
@@ -166,12 +159,14 @@
         lightingOutput.value = lighting.value + '%';
         updateAutomaticWelcomeColor();
     });
-    function applyColor(value, target, property) {
+    function luminance(value) {
         const channels = value.slice(1).match(/../g).map(hex => parseInt(hex, 16) / 255);
         const linear = channels.map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
-        const luminance = linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
+        return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
+    }
+    function applyColor(value, target, property) {
         target.style.setProperty(property + '-color', value);
-        target.style.setProperty(property + '-text', luminance > .179 ? '#000000' : '#ffffff');
+        target.style.setProperty(property + '-text', luminance(value) > .179 ? '#000000' : '#ffffff');
     }
     function previewColor(input, target, property) {
         input.addEventListener('input', () => applyColor(input.value, target, property));
@@ -195,6 +190,7 @@
     const welcomeFontColor = editor.elements.welcome_font_color;
     const automaticWelcomeFontColor = editor.elements.automatic_welcome_font_color;
     const welcomeFontProperty = '--applicant-welcome-font-color';
+    let restoringSettings = false;
     function updateAutomaticWelcomeColor() {
         if (!automaticWelcomeFontColor.checked) return;
         const rgb = getComputedStyle(welcome).color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
@@ -202,8 +198,8 @@
         welcomeFontColor.value = '#' + rgb.slice(1).map(value => Number(value).toString(16).padStart(2, '0')).join('');
     }
     welcomeFontColor.addEventListener('input', () => {
-        automaticWelcomeFontColor.checked = false;
-        welcome.style.setProperty(welcomeFontProperty, welcomeFontColor.value);
+        if (!restoringSettings) automaticWelcomeFontColor.checked = false;
+        if (!automaticWelcomeFontColor.checked) welcome.style.setProperty(welcomeFontProperty, welcomeFontColor.value);
     });
     automaticWelcomeFontColor.addEventListener('change', () => {
         if (automaticWelcomeFontColor.checked) {
@@ -225,11 +221,11 @@
     removeWelcomeBackground.addEventListener('change', showWelcomeBackground);
     welcomeColor.addEventListener('input', () => {
         applyColor(welcomeColor.value, welcome, '--applicant-welcome');
-        customizeWelcomeBackground();
+        if (!restoringSettings) customizeWelcomeBackground();
     });
     welcomeTransparency.addEventListener('input', () => {
         welcome.style.setProperty('--applicant-welcome-transparency', welcomeTransparency.value);
-        customizeWelcomeBackground();
+        if (!restoringSettings) customizeWelcomeBackground();
     });
     const credentials = stage.querySelector('.applicant-credentials');
     const formColor = editor.elements.form_background_color;
@@ -241,7 +237,12 @@
         const input = register ? registrationColor : formColor;
         const transparency = (register ? registrationTransparency : formTransparency).value;
         stage.toggleAttribute('data-form-translucent', Number(transparency) > 0);
-        credentials.toggleAttribute('data-custom-form-background', Number(transparency) > 0 || input.value !== input.dataset.defaultColor);
+        const customBackground = Number(transparency) > 0 || input.value !== input.dataset.defaultColor;
+        credentials.toggleAttribute('data-custom-form-background', customBackground);
+        const formLight = luminance(input.value) + .05;
+        const accentLight = luminance(stage.dataset.registrationAccent) + .05;
+        const contrast = Math.max(formLight, accentLight) / Math.min(formLight, accentLight);
+        credentials.toggleAttribute('data-contrast-registration-button', register && customBackground && contrast < 3);
         credentials.style.setProperty('--applicant-form-transparency', transparency);
         applyColor(input.value, credentials, '--applicant-form');
     }
@@ -255,17 +256,17 @@
         logoSizeOutput.value = logoSize.value + '%';
     });
     function updateLayout() {
-        stage.dataset.appearance = layoutPicker.value;
-        const contemporary = layoutPicker.value === 'contemporary';
+        stage.dataset.appearance = stage.dataset.screen === 'register' ? 'panorama' : layoutPicker.value;
+        const contemporary = stage.dataset.appearance === 'contemporary';
         bannerSettings.hidden = !contemporary;
         logoSizeField.hidden = contemporary;
         updateAutomaticWelcomeColor();
     }
     layoutPicker.addEventListener('change', updateLayout);
-    updateLayout();
     function showScreen() {
         const screen = editor.elements.preview_screen.value;
         stage.dataset.screen = screen;
+        updateLayout();
         credentials.dataset.applicantRegion = screen === 'register' ? 'registration' : 'form';
         updateFormColor();
         showPanel(screen === 'register');
@@ -282,6 +283,69 @@
         compact.setAttribute('aria-pressed', String(enabled));
         compact.textContent = enabled ? 'Desktop preview' : 'Mobile preview';
     });
+    const undoButton = editor.querySelector('[data-applicant-undo]');
+    const undoHistory = [];
+    const settingsFields = Array.from(editor.elements).filter(field => field.name && (
+        field === welcomeMode
+        || field.matches('select, textarea, input:is([type="text"], [type="color"], [type="range"], [type="checkbox"])')
+            && !field.closest('[data-applicant-image-field]')
+    ));
+    function readSettings() {
+        return settingsFields.map(field => {
+            if (field === welcomeFontColor && automaticWelcomeFontColor.checked) return '';
+            return field.type === 'checkbox' ? field.checked : field.value;
+        });
+    }
+    let settingsValues = readSettings();
+    let activeField = null;
+    function rememberUndo(restore) {
+        undoHistory.push(restore);
+        if (undoHistory.length > 40) undoHistory.shift();
+        undoButton.disabled = false;
+        activeField = null;
+    }
+    function restoreSettings(values) {
+        const changed = settingsFields.filter((field, index) => settingsValues[index] !== values[index]);
+        restoringSettings = true;
+        settingsFields.forEach((field, index) => {
+            const value = values[index];
+            if (field.type === 'checkbox') field.checked = value;
+            else if (field !== welcomeFontColor || value !== '') field.value = value;
+        });
+        changed.forEach(field => {
+            field.dispatchEvent(new Event('input', {bubbles: true}));
+            field.dispatchEvent(new Event('change', {bubbles: true}));
+        });
+        showWelcomeBackground();
+        restoringSettings = false;
+    }
+    function trackSettings(event) {
+        if (restoringSettings || !settingsFields.includes(event.target)) return;
+        const next = readSettings();
+        if (next.some((value, index) => value !== settingsValues[index])) {
+            if (activeField !== event.target) {
+                const previous = settingsValues;
+                rememberUndo(() => restoreSettings(previous));
+            }
+            settingsValues = next;
+            activeField = event.target;
+        }
+        if (event.type === 'change') activeField = null;
+    }
+    editor.addEventListener('input', trackSettings);
+    editor.addEventListener('change', trackSettings);
+    undoButton.hidden = false;
+    undoButton.addEventListener('click', () => {
+        undoHistory.pop()();
+        settingsValues = readSettings();
+        activeField = null;
+        if (!undoHistory.length) {
+            editor.querySelector('#applicant-save button[type="submit"]').focus();
+            undoButton.disabled = true;
+        }
+        saveFeedback.textContent = 'Last change undone.';
+    });
+
     stage.querySelectorAll('[data-applicant-image]').forEach(preview => {
         const slot = preview.dataset.applicantImage;
         const input = editor.elements.namedItem(slot);
@@ -294,6 +358,19 @@
         const savedSource = preview.getAttribute('src');
         const hasSavedImage = remove.dataset.hasSavedImage === '1';
         let temporaryUrl, generation = 0;
+        let selectedFile = null;
+        function rememberImage() {
+            const file = selectedFile;
+            const removed = remove.checked;
+            rememberUndo(() => {
+                selectedFile = file;
+                const selection = new DataTransfer();
+                if (file) selection.items.add(file);
+                input.files = selection.files;
+                remove.checked = removed;
+                prepareImage();
+            });
+        }
         function paintImage() {
             if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
             const image = input.files[0];
@@ -308,7 +385,7 @@
             if (slot === 'background') updateAutomaticWelcomeColor();
             removeButton.disabled = !input.files.length && (!hasSavedImage || remove.checked);
         }
-        input.addEventListener('change', async () => {
+        async function prepareImage() {
             const version = ++generation;
             const image = input.files[0];
             input.setCustomValidity('');
@@ -338,8 +415,15 @@
                 status.textContent = input.validationMessage;
             }
             paintImage();
+        }
+        input.addEventListener('change', () => {
+            rememberImage();
+            selectedFile = input.files[0] || null;
+            prepareImage();
         });
         removeButton.addEventListener('click', () => {
+            rememberImage();
+            selectedFile = null;
             ++generation;
             input.value = '';
             input.setCustomValidity('');

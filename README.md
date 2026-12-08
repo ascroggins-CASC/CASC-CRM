@@ -39,6 +39,8 @@ Open your CRM HTTPS URL. On a fresh installation it opens **Set up CoCampus**.
 
 If installation stops, correct the reported problem and retry from the wizard using the same checkout and database. The wizard recognizes migrations it completed. For an existing CRM installation with data, use an upgrade procedure instead of first-run setup.
 
+To troubleshoot database access, sign in as Administrator and select **Migrations → Check database connection**. The check uses the saved connection settings and reads the migration journal without applying changes.
+
 ## 3. Configure optional features
 
 Sign in and open **CRM Configuration** to set branding and modules or configure mail. Add staff users under **Users**, build your campus forms in **Form Editor**, and create or import choices in **Validation lists**.

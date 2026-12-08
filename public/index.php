@@ -79,7 +79,7 @@ $canView = static fn (string $page): bool => $page === 'prospect-link-preview' &
         && ($localPreview || !isset($adminPages[$page]) || \App\Core\StaffAuth::enabled())));
 $demo = WorkspaceAccess::scope(\App\Core\SampleData::data(), $role);
 if ($canView('recruiting')) { $demo = DemoRecruitment::workspace($demo, $isAdmin ? 'admin' : $workspaceModule); }
-if (\App\Core\StaffAuth::enabled()) {
+if (\App\Core\StaffAuth::enabled() || $localPreview) {
     try { \App\Core\WorkspaceConfiguration::load(); }
     catch (\RuntimeException) { http_response_code(503); exit('Shared forms and validation lists are unavailable. Please contact the CRM administrator.'); }
 }
@@ -186,6 +186,14 @@ if (($page === 'person' && (str_starts_with($id, 'PR-') || !isset($demo['people'
     $page = 'not-found';
 }
 $applicationErrors = [];
+if ($page === 'migrations' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action'] ?? '') === 'check-database') {
+    if (!$isAdmin || (!$localPreview && \App\Core\StaffAuth::user() === null) || !DemoAccess::verifyToken($_POST['csrf'] ?? null)) {
+        http_response_code(403);
+        exit('This action is not allowed for your role or session.');
+    }
+    $databaseCheck = \App\Core\Database::checkMigrations();
+    $handledSettingsPost = true;
+}
 $userErrors = [];
 $userSuccess = $page === 'users' ? ($_SESSION['users_demo_notice'] ?? '') : '';
 if ($page === 'users') {
@@ -229,7 +237,25 @@ if (($formHubModule !== null && $canView('application-forms')) || in_array($page
 }
 if(in_array($page,['admissions-workflows','admissions-workflow'],true))require dirname(__DIR__).'/modules/Workflows/controller.php';
 if($page==='api-config'&&($_SERVER['REQUEST_METHOD']??'')==='POST'&&in_array($_POST['action']??'', ['test-postal-provider','save-postal-provider'],true))require dirname(__DIR__).'/modules/ApiConfig/postal-provider-controller.php';
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'clear-sample-records') {
+    if ($page !== 'crm-config' || !$isAdmin || (!$localPreview && \App\Core\StaffAuth::user() === null)
+        || !DemoAccess::verifyToken($_POST['csrf'] ?? null)) {
+        http_response_code(403); exit('This action is not allowed for your role or session.');
+    }
+    try {
+        if (($_POST['confirm_remove'] ?? null) !== '1') {
+            throw new \RuntimeException('Confirm removal of the built-in sample records.', 422);
+        }
+        \App\Core\SampleData::disable();
+        $_SESSION['sample_cleanup_notice'] = 'Sample records removed.';
+        header('Location: ' . page_url('crm-config') . '&tab=modules#sample-records', true, 303); exit;
+    } catch (\RuntimeException $error) {
+        http_response_code($error->getCode() ?: 503);
+        $applicationErrors = [$error->getMessage()];
+        $sampleCleanupError = true;
+    }
+}
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && empty($sampleCleanupError)) {
     if($page==='api-config'&&($_POST['action']??'')==='save-postal-settings'&&$isAdmin&&($localPreview||\App\Core\StaffAuth::user()!==null)){
         if(!DemoAccess::verifyToken($_POST['csrf']??null)){http_response_code(403);exit('Your session changed. Reload before saving.');}
         require_once dirname(__DIR__).'/modules/ApiConfig/PostalLookup.php';
@@ -237,7 +263,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         catch(\RuntimeException $error){http_response_code(in_array($error->getCode(),[409,422,503],true)?$error->getCode():422);$postalError=$error->getMessage();}
     }
 }
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && empty($sampleCleanupError)) {
     $smtpRequest = $page === 'email' && in_array($_POST['action'] ?? '', ['save-smtp', 'test-smtp'], true);
     $imapRequest = $page === 'email' && in_array($_POST['action'] ?? '', ['save-imap', 'test-imap'], true);
     $googleSettingsRequest = $page === 'signin' && in_array($_GET['tab'] ?? '', ['', 'google'], true)
@@ -338,7 +364,7 @@ if ($registrationEditorRequested && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'P
     }
     exit;
 }
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && empty($handledSettingsPost)) {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && empty($handledSettingsPost) && empty($sampleCleanupError)) {
     if($page==='application-edit'&&($_POST['action']??'')==='receive-workflow-item'){
         if(!DemoAccess::verifyToken($_POST['csrf']??null)){http_response_code(403);exit('Your session changed. Reload before updating the checklist.');}
         try{
@@ -367,7 +393,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
         || ($localPreview && ($_POST['action'] ?? '') === 'refresh-api'));
     $applicantSigninRequest = $page === 'signin' && ($_GET['tab'] ?? '') === 'applicant' && $isAdmin
         && ($localPreview || \App\Core\StaffAuth::user() !== null) && ($_POST['action'] ?? '') === 'save-applicant-signin';
-    $themeRequest = $page === 'theme' && $isAdmin && ($localPreview || \App\Core\StaffAuth::user() !== null) && ($_POST['action'] ?? '') === 'save-theme';
+    $themeRequest = $page === 'theme' && $isAdmin && ($localPreview || \App\Core\StaffAuth::user() !== null)
+        && in_array($_POST['action'] ?? '', ['save-theme', 'preview-theme-palette'], true);
     $userRequest = $page === 'users' && $isAdmin && ($localPreview || \App\Core\StaffAuth::user() !== null) && in_array($_POST['action'] ?? '', ['save-user', 'set-user-active'], true);
     $passwordRequest = $page === 'password' && \App\Core\StaffAuth::user() !== null && ($_POST['action'] ?? '') === 'change-password';
     $profileRequest = $page === 'profile' && \App\Core\StaffAuth::user() !== null && ($_POST['action'] ?? '') === 'save-profile';
@@ -552,6 +579,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
             header('Location: ' . page_url('signin') . '&tab=applicant' . (($_POST['preview_screen'] ?? '') === 'register' ? '&screen=register' : '') . '#applicant-save', true, 303); exit;
         }
         if ($themeRequest) {
+            if ($_POST['action'] === 'preview-theme-palette') {
+                $colors = \App\Modules\Theme\ThemeSettings::previewCustomColors($_POST, \App\Modules\Theme\ThemeSettings::current());
+                $problems = $colors === null ? ['Choose a valid accent and flare color.'] : \App\Modules\Theme\ThemeColors::problems($colors);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'problems' => $problems,
+                    'css' => $problems === [] ? \App\Modules\Theme\ThemeColors::css($colors) : '',
+                ], JSON_THROW_ON_ERROR);
+                exit;
+            }
             \App\Modules\Theme\ThemeSettings::save($_POST);
             $_SESSION['theme_saved'] = true;
             header('Location: ' . page_url('theme'), true, 303); exit;

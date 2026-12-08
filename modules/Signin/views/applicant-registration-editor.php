@@ -11,7 +11,7 @@ $editorTabs = null;
 $editorCore = ['head' => [], 'tail' => []];
 $editorSupportsMapping = false;
 $editorFixedFields = true;
-$editorIntro = 'Edit labels, help text, and field layout. Account fields keep their built-in validation.';
+$editorIntro = 'Edit help text and field layout. Registration questions use fixed labels.';
 ?>
 <link rel="stylesheet" href="static/css/applications.css">
 <script src="static/js/form-steps.js" defer></script>

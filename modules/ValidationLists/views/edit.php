@@ -6,33 +6,44 @@
 <?php if (isset($_GET['saved'])): ?><div class="application-success" role="status">List saved. Linked fields use these choices for new applications and inquiries; saved records keep their original choices and descriptions.</div><?php endif; ?>
 <?php if (!empty($applicationErrors)): ?><div class="application-errors" role="alert"><?= e(implode(' ', $applicationErrors)) ?></div><?php endif; ?>
 <?php if (isset($_GET['imported'])): ?><div class="application-success" role="status">Colleague choices imported. Review which choices should appear on forms.</div><?php endif; ?>
-<?php if ($list['source'] === 'api' && \App\Modules\ValidationLists\EthosReferenceData::resourceFor($list) !== null): ?>
-<section class="card list-settings list-reference-settings"><h2>Colleague reference data</h2><p class="muted">Refresh the complete resource using the saved field mapping and its default API version. The first import enables eligible choices; later imports leave new choices off for review and preserve your visibility settings. Terms must be current or future; academic programs must be active in Colleague.</p>
-<?php if (isset($list['syncedAt'])): ?><p class="muted small">Last fetched: <?= e($list['syncedAt']) ?>. Saved applications and inquiries keep their original choices.</p><?php endif; ?>
-<p class="muted small">Use Save mapping &amp; load choices in the mapping section below to update this list. Your descriptions and visibility preferences are preserved.</p></section>
-<?php endif; ?>
+
 <noscript><p class="notice">Enable JavaScript to create and edit validation lists.</p></noscript>
 <div id="list-error" class="application-errors" role="alert" hidden></div>
 <form id="validation-list-form" method="post" data-save-url="<?= e(page_url('validation-list-edit', $id)) ?>" data-csrf="<?= e(\App\Core\DemoAccess::token()) ?>">
 <section class="card list-settings"><div class="application-field"><label for="list-module-scope">Module grouping</label><select id="list-module-scope"><?php foreach (['shared'=>'Shared across modules','admissions'=>'Admissions','recruitment'=>'Recruitment','scholarships'=>'Scholarships','employment'=>'Employment Outcomes'] as $scopeKey=>$scopeLabel): ?><option value="<?= e($scopeKey) ?>" <?= ($list['moduleScope'] ?? 'shared')===$scopeKey ? 'selected' : '' ?>><?= e($scopeLabel) ?></option><?php endforeach; ?></select><p class="muted small">Groups reference lists for module configuration. Existing list permissions and form links remain in effect.</p></div></section>
 <section class="card list-settings"><div class="admin-fields"><div class="application-field"><label for="list-name">List name</label><input id="list-name" value="<?= e($list['name']) ?>" maxlength="120" placeholder="e.g. Student Type" required></div><div class="application-field"><label for="list-source">Source</label><select id="list-source" aria-describedby="list-source-help"><option value="local" <?= $list['source'] === 'local' ? 'selected' : '' ?>>Custom · managed in this CRM</option><option value="api" <?= $list['source'] === 'api' ? 'selected' : '' ?>>API · Colleague reference data</option></select><p class="muted small" id="list-source-help">Custom choices are maintained here. Imported Colleague codes and labels stay read-only; Admissions controls visibility. Unconnected API samples remain read-only.</p></div></div><div class="application-field"><label for="list-description">List description</label><textarea id="list-description" maxlength="1000" rows="2" placeholder="Explain what this list means and when to use it."><?= e($list['description']) ?></textarea><p class="muted small">Shown through the information icon beside fields that use this list.</p></div><div class="application-field" id="api-connection-field" <?= $list['source'] === 'local' ? 'hidden' : '' ?>><label for="api-connection">API connection</label><select id="api-connection"><?php foreach (\App\Modules\ApiConfig\ApiConnections::all() as $connection): ?><option data-sis="<?= e($connection['sis']) ?>" value="<?= e($connection['id']) ?>" <?= ($list['connection'] ?? 'ethos-default') === $connection['id'] ? 'selected' : '' ?>><?= e($connection['name']) ?> (<?= $connection['sis'] === 'banner' ? 'Banner — previews' : 'Colleague' ?>)</option><?php endforeach; ?></select><p class="muted small" id="api-connection-help">Choose the campus connection. Imported lists keep their source connection.</p></div><div class="application-field" id="api-resource-field" <?= $list['source'] === 'local' ? 'hidden' : '' ?>><div class="api-resource-heading"><label for="api-resource">API resource</label><div class="api-resource-search-control"><label class="sr-only" for="api-resource-search">Search API resources</label><input type="search" id="api-resource-search" maxlength="120" autocomplete="off" placeholder="Search resources…" aria-describedby="api-resource-search-status"></div><button type="button" class="btn btn-primary" id="load-api-resources" aria-describedby="api-resource-search-status" <?= $list['source'] === 'api' && !empty($list['syncedAt']) ? 'disabled' : '' ?>>Load API resources</button><p class="muted small" id="api-resource-search-status" role="status" aria-live="polite">Resource list not loaded. Select Load API resources to view it.</p></div><select id="api-resource"><option value="">Choose an API resource</option><?php foreach (\App\Modules\ValidationLists\ApiResourceExplorer::configuredResources($list['connection'] ?? 'ethos-default') as $resourceOption): $resource = $resourceOption['name']; $resourceLabel = $resourceOption['label']; ?><option value="<?= e($resource) ?>" <?= \App\Modules\ValidationLists\EthosReferenceData::resourceFor($list) === $resource ? 'selected' : '' ?>><?= e($resourceLabel) ?></option><?php endforeach; ?></select><p class="muted small">Choose the reference data, then save its mapping below to populate the choices. Imported lists keep their resource mapping.</p></div></section>
-<section class="card list-values-card" id="api-preview-panel" hidden aria-labelledby="api-preview-heading">
-<details class="api-preview-collapse" <?= $id === '' ? 'open' : '' ?>>
-<summary class="api-preview-toggle"><span id="api-preview-heading">API preview &amp; field mapping</span></summary>
-<div class="card-head"><div><p class="muted small">Inspect up to 20 rows and choose the fields to use. Terms show newest first; other resources use reverse API order.</p></div><button type="button" class="btn" id="reload-api-resources">Refresh selected resource</button></div>
-<details class="api-preview-status api-mapping-help"><summary>API preview details</summary><p class="muted small">Default API version.</p><p id="api-preview-status" class="muted small" role="status" aria-live="polite"></p><p id="api-mapping-status" class="muted small"></p></details>
-
-<div class="table-wrap api-preview-scroll" id="api-preview-table" tabindex="0" aria-label="API preview rows"></div>
-<div class="api-preview-column-options"><label class="check"><input type="checkbox" id="api-show-all-columns" aria-describedby="api-column-summary"><span>Show all columns</span></label><p id="api-column-summary" class="muted small" role="status">IDs, category data, and structured technical columns are hidden by default. Mapped fields stay visible.</p></div>
-<section class="api-mapping-controls" id="api-field-mapping" hidden aria-labelledby="api-field-mapping-heading">
-<h2 id="api-field-mapping-heading">Map API fields to choices</h2><p class="muted small">Match the fields below, then save to populate Choices.</p><details class="api-mapping-help"><summary>Field mapping details</summary><p class="muted small">Nested fields are inside JSON columns; use Show all columns to inspect them. Configured fields absent from the preview are labeled. API help text is optional: choose None to write it locally. Imported lists keep their code mapping to protect saved answers.</p></details>
-<div class="admin-fields">
-<?php foreach (['code' => 'Choice code', 'label' => 'Display label', 'description' => 'API field for help text (optional)', 'active' => 'Availability field (optional)'] as $mappingKey => $mappingLabel): ?>
-<div class="application-field"><label for="map-<?= e($mappingKey) ?>"><?= e($mappingLabel) ?></label><select id="map-<?= e($mappingKey) ?>"><option value="">Choose a field</option></select></div>
-<?php endforeach; ?>
-<div class="application-field"><label for="map-active-value">Value that means available</label><select id="map-active-value" aria-describedby="map-active-value-help"><option value="">Choose an availability field first</option></select><p class="muted small" id="map-active-value-help">Exact values from the preview. Saved values outside the sample are labeled.</p></div>
-</div><div class="admin-actions"><button type="submit" class="btn btn-primary" id="load-api-choices" value="load-list-choices" data-import-allowed="<?= $canImportEthos ? 'true' : 'false' ?>" <?= $canImportEthos ? '' : 'disabled' ?> <?= $list['source'] !== 'api' ? 'hidden' : '' ?>>Save mapping &amp; load choices</button></div></section>
-</details>
+<section class="card list-values-card" id="api-preview-panel" hidden aria-labelledby="api-field-mapping-heading">
+    <section class="api-mapping-controls" id="api-field-mapping" hidden aria-labelledby="api-field-mapping-heading">
+        <div class="api-mapping-header">
+            <div class="api-mapping-title">
+                <h2 id="api-field-mapping-heading">Map API fields</h2>
+                <?= information_icon('Field mapping', 'Choose a unique code and the label people will see. Optional mapping can pull help text or filter by an exact availability value. Open the API sample and select Show all columns to inspect nested fields. Once choices are imported, the code mapping is fixed. Refreshing keeps your descriptions and visibility choices. Terms must be current or future and academic programs must be active.', 'help') ?>
+            </div>
+            <button type="button" class="btn" id="reload-api-resources">Load API sample</button>
+        </div>
+        <div class="admin-fields">
+            <div class="application-field"><label for="map-code">Choice code</label><select id="map-code"><option value="">Choose a field</option></select></div>
+            <div class="application-field"><label for="map-label">Display label</label><select id="map-label"><option value="">Choose a field</option></select></div>
+        </div>
+        <details class="api-mapping-disclosure">
+            <summary>Optional mapping</summary>
+            <div class="admin-fields">
+                <div class="application-field"><label for="map-description">Help text field</label><select id="map-description"><option value="">None</option></select></div>
+                <div class="application-field"><label for="map-active">Availability field</label><select id="map-active"><option value="">None</option></select></div>
+                <div class="application-field"><label for="map-active-value">Value that means available</label><select id="map-active-value"><option value="">Choose an availability field first</option></select></div>
+            </div>
+        </details>
+        <div class="admin-actions">
+            <button type="submit" class="btn btn-primary" id="load-api-choices" value="load-list-choices" data-import-allowed="<?= $canImportEthos ? 'true' : 'false' ?>" <?= $canImportEthos ? '' : 'disabled' ?> <?= $list['source'] !== 'api' ? 'hidden' : '' ?>>Save mapping &amp; load choices</button>
+            <?php if (isset($list['syncedAt'])): ?><span class="muted small">Last imported <?= e($list['syncedAt']) ?></span><?php endif; ?>
+        </div>
+    </section>
+    <details class="api-mapping-disclosure api-sample" id="api-sample">
+        <summary>API sample</summary>
+        <p id="api-preview-status" class="muted small api-preview-status" role="status" aria-live="polite"></p>
+        <div class="table-wrap api-preview-scroll" id="api-preview-table" tabindex="0" aria-label="API preview rows"></div>
+        <div class="api-preview-column-options"><label class="check"><input type="checkbox" id="api-show-all-columns" aria-describedby="api-column-summary"><span>Show all columns</span></label><p id="api-column-summary" class="muted small" role="status"></p></div>
+    </details>
 </section>
 <div class="card list-settings list-choice-pager" id="list-choice-pager" hidden>
 <label for="list-choice-search">Search choices by name or code</label><input id="list-choice-search" type="search" maxlength="120" placeholder="Search schools or codes" autocomplete="off">

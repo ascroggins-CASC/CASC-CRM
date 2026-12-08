@@ -15,6 +15,7 @@ final class ApplicantRegistrationForm
         'account' => ['Account information', ['password', 'confirm_password']],
     ];
     private const OPTIONAL_FIELDS = ['no_sms', 'address_2', 'international', 'province'];
+    private const ATTACHMENTS = ['no_sms' => 'mobile', 'international' => 'city'];
 
     public static function url(): string
     {
@@ -32,10 +33,10 @@ final class ApplicantRegistrationForm
             'no_sms' => ['Do not send text messages', 'checkbox'],
             'international' => ['International address', 'checkbox'],
             'state' => ['State or territory', 'select'],
-            'password' => [$settings['registration_password_label'], 'password'],
+            'password' => ['Password', 'password'],
             'confirm_password' => ['Confirm password', 'password'],
         ];
-        $labels['email'] = [$settings['registration_email_label'], 'email'];
+
         $fields = [];
         foreach (self::GROUPS as $group => [$title, $keys]) {
             $fields[] = [
@@ -51,6 +52,9 @@ final class ApplicantRegistrationForm
                     'options' => $key === 'state' ? array_values(ApplicantRegistration::STATES) : [],
                     'width' => in_array($key, ['address','address_2'], true) ? 'full' : 'half',
                 ];
+                if (isset(self::ATTACHMENTS[$key])) {
+                    $fields[array_key_last($fields)]['attachedTo'] = self::ATTACHMENTS[$key];
+                }
             }
         }
         return ['name' => $settings['register'], 'description' => '', 'firstStep' => 'Your details', 'revision' => 0, 'fields' => $fields];
@@ -109,15 +113,31 @@ final class ApplicantRegistrationForm
                 throw new RuntimeException('Account field types and validation are fixed.', 422);
             }
             unset($expected[$key]);
-            $original['label'] = self::text($field['label'] ?? null, 160, true);
+            if ($original['type'] === 'section') {
+                $original['label'] = self::text($field['label'] ?? null, 160, true);
+            }
             $original['help'] = self::text($field['help'] ?? '', 500);
             $fields[] = $original;
+        }
+        $attachments = [];
+        $ordered = [];
+        foreach ($fields as $field) {
+            if (isset($field['attachedTo'])) {
+                $attachments[$field['attachedTo']] = $field;
+            }
+        }
+        foreach ($fields as $field) {
+            if (isset($field['attachedTo'])) { continue; }
+            $ordered[] = $field;
+            if (isset($attachments[$field['id']])) {
+                $ordered[] = array_replace($attachments[$field['id']], ['width' => $field['width']]);
+            }
         }
         return [
             'name' => self::text($input['name'] ?? null, 120, true),
             'description' => self::text($input['description'] ?? '', 1000),
             'firstStep' => $defaults['firstStep'],
-            'fields' => $fields,
+            'fields' => $ordered,
         ];
     }
 

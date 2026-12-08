@@ -53,10 +53,10 @@ function field_remote_choices(array $field): bool
     return ($field['type'] ?? '') === 'select' && !empty($field['listId']) && count($field['options'] ?? []) > 500;
 }
 
-function information_icon(string $label, string $description): string
+function information_icon(string $label, string $description, string $glyph = 'info'): string
 {
     if ($description === '') { return ''; }
-    return '<details class="info-help"><summary aria-label="Information about ' . e($label) . '">' . icon('info') . '</summary><div class="info-help-content"><strong>' . e($label) . '</strong><p>' . e($description) . '</p></div></details>';
+    return '<details class="info-help"><summary aria-label="Information about ' . e($label) . '">' . icon($glyph) . '</summary><div class="info-help-content"><strong>' . e($label) . '</strong><p>' . e($description) . '</p></div></details>';
 }
 
 function field_information(array $field): string
@@ -89,11 +89,13 @@ function icon(string $name): string
         'restore' => '<path d="M4 8h16v13H4zM3 3h18v5H3zM12 18v-7m-3 3 3-3 3 3"/>',
         'trash' => '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
         'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.01"/>',
+        'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.1 2c-1.1.8-1.6 1.3-1.6 2.5M12 17v.01"/>',
         'list' => '<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/>',
         'home' => '<path d="m3 10 9-7 9 7M5 9v12h14V9m-10 12v-7h6v7"/>',
         'edit' => '<path d="m16 3 5 5-12 12-6 1 1-6zM13 6l5 5"/>',
         'plus' => '<path d="M12 5v14M5 12h14"/>',
         'eye' => '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+        'eye-off' => '<path d="M3 3l18 18M10.6 5.1A11.3 11.3 0 0 1 12 5c6 0 10 7 10 7a16.7 16.7 0 0 1-3.4 3.9m-2.7 2A10.1 10.1 0 0 1 12 19c-6 0-10-7-10-7a16.7 16.7 0 0 1 4-4.5m3.9 2.4a3 3 0 0 0 4.2 4.2"/>',
         'save' => '<path d="M4 3h13l4 4v14H3V3zM7 3v6h10V3M7 21v-8h10v8"/>',
         'sun' => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>',
         'moon' => '<path d="M20.9 13.1A9 9 0 0 1 10.9 3.1a9 9 0 1 0 10 10z"/>',

@@ -20,10 +20,12 @@ try {
     $manualApplication=Apps::record($applicationId);$manualInquiry=Recruitment::inquiry($inquiryId);
     $forms=Apps::forms();$lists=\App\Modules\ValidationLists\DemoValidationLists::all();
     $_SESSION['applicant_profile_demo']=['first_name'=>'Sam','last_name'=>'Taylor','email'=>'sam.taylor@example.com'];
-    file_put_contents(SampleData::path(),'disabled'); SampleData::apply();
+    $linkedInquiry = Recruitment::record(['prospect_id'=>'PR-1001','subject'=>'Follow up','message'=>'Recorded by staff.','contact_preference'=>'Email']);
+    SampleData::disable();
     $assert(count(Apps::records())===1 && Apps::record($applicationId)===$manualApplication,'Manual application changed');
-    $assert(count(Recruitment::inquiries())===1 && Recruitment::inquiry($inquiryId)===$manualInquiry,'Manual inquiry changed');
-    $assert(count(Recruitment::prospects())===1,'Seeded prospects remain');
+    $assert(count(Recruitment::inquiries())===2 && Recruitment::inquiry($inquiryId)===$manualInquiry,'Manual inquiry changed');
+    $assert(Recruitment::inquiry($linkedInquiry)['prospect_id']==='PR-1001' && Recruitment::prospect('PR-1001')!==null,'A prospect used by a manual inquiry was removed');
+    $assert(count(Recruitment::prospects())===2,'Unreferenced seeded prospects remain');
     $assert(Apps::forms()===$forms && \App\Modules\ValidationLists\DemoValidationLists::all()===$lists,'Forms or lists changed');
     $assert($_SESSION['staff_auth']['id']==='preserved' && $_SESSION['staff_csrf']==='preserved','Authentication changed');
     $assert(\App\Modules\Applications\DemoApplicantProfile::current()===['first_name'=>'','last_name'=>'','email'=>''],'Fictional applicant prefill remains');

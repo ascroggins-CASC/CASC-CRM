@@ -18,7 +18,7 @@ foreach ([Apps::class, Forms::class] as $store) {
     $assert(isset($store::forms()[$id]));
     $store::deleteForm($id, 1); $assert(!isset($store::forms()[$id]));
     $reject(fn()=> $store::deleteForm($id, 1), 404);
-    $reject(fn()=> $store::deleteForm('general', 1), 422);
+    $assert($store::isStarterForm($store::forms()['general']));
 }
 $admissions = Apps::createForm('Draft form');
 $recordId = Apps::saveApplication('', ['form_id'=>$admissions,'revision'=>'1','applicant_name'=>'Synthetic Applicant','status'=>'Draft']);
@@ -32,4 +32,23 @@ unset($_SESSION['application_demo']['records'], $_SESSION['recruitment_demo']);
 $reject(fn()=> Apps::deleteForm($admissions,1),422); $reject(fn()=> Forms::deleteForm($recruitment,1),422);
 $legacy = Apps::createForm('Legacy used form'); $_SESSION['application_demo']['records']['old']=['form_id'=>$legacy];
 $reject(fn()=> Apps::deleteForm($legacy,1),422);
-echo "Form deletion passed: unused forms, stale revisions, required defaults, drafts, inquiries, historical records and retained usage protection.\n";
+$starter = Apps::forms()['general'];
+$starter['description'] = 'Edited by the campus';
+Apps::saveSchema($starter, $starter['revision']);
+$reject(fn()=> Apps::deleteForm('general', Apps::forms()['general']['revision']),422);
+\App\Core\FormUsage::remember('recruitment', 'general');
+$reject(fn()=> Forms::deleteForm('general', Forms::forms()['general']['revision']),422);
+
+$_SESSION = [];
+Apps::seed(require dirname(__DIR__) . '/src/Demo/data.php'); Forms::seed();
+$record = Apps::record('APP-1001');
+foreach ([Apps::class, Forms::class] as $store) {
+    $revision = $store::forms()['general']['revision'];
+    $reject(fn()=> $store::deleteForm('general', $revision - 1),409);
+    $store::deleteForm('general', $revision);
+    $assert(!isset($store::forms()['general']));
+}
+Apps::seed(require dirname(__DIR__) . '/src/Demo/data.php'); Forms::seed();
+$assert($record !== null && Apps::record('APP-1001') === $record);
+$assert(!isset(Apps::forms()['general'], Forms::forms()['general']));
+echo "Form deletion passed for unused, edited, stale and used forms, and retained record snapshots.\n";

@@ -212,7 +212,7 @@
     }
     function choose(id, focus) {
         selected = id; renderCanvas(); renderSettings();
-        if (focus && settings.querySelector('input')) { settings.querySelector('input').focus(); }
+        if (focus) { settings.querySelector('input, textarea')?.focus(); }
     }
     function tool(action, label, disabled, callback) {
         var button = el('button', 'builder-tool'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.disabled = disabled; button.appendChild(glyph(action)); button.addEventListener('click', callback); return button;
@@ -224,7 +224,8 @@
         var ranges = schema.fields.map(function (_, index) { return {start: index, end: index, count: 1}; });
         var byId = new Map(schema.fields.map(function (field, index) { return [field.id, ranges[index]]; }));
         for (var index = ranges.length - 1; index >= 0; index--) {
-            var parent = byId.get(schema.fields[index].showWhen?.field);
+            var field = schema.fields[index];
+            var parent = byId.get(field.showWhen?.field || (fixedFields ? field.attachedTo : null));
             if (parent) {
                 parent.end = Math.max(parent.end, ranges[index].end);
                 parent.count += ranges[index].count;
@@ -233,7 +234,7 @@
         return ranges;
     }
     function isColumnQuestion(field, range) {
-        return field?.width === 'half' && !field.branching && range.end === range.start && !['section', 'step'].includes(field.type);
+        return field?.width === 'half' && !(fixedFields && field.attachedTo) && !field.branching && range.end === range.start && !['section', 'step'].includes(field.type);
     }
     function pairedColumnIds(groups, ranges) {
         var paired = new Set(), pending = null, previousGroup = null, previousAddress = null;
@@ -303,11 +304,11 @@
     function questionMove(index, direction, ranges, groups, groupEnd) {
         var fields = schema.fields;
         var field = fields[index];
-        if (fixedFields && (field.type === 'section' || fields[index + direction]?.type === 'section')) { return null; }
+        if (fixedFields && (field.type === 'section' || field.attachedTo)) { return null; }
         var source = groupEnd === undefined ? ranges[index] : {start: index, end: groupEnd, count: groupEnd - index + 1};
         if (source.end - source.start + 1 !== source.count) { return null; }
         var neighbor = direction < 0 ? source.start - 1 : source.end + 1;
-        if (!fields[neighbor]) { return null; }
+        if (!fields[neighbor] || (fixedFields && fields[neighbor].type === 'section')) { return null; }
         // A whole branch counts as one position outside its own container.
         var target = ranges.find(function (range) {
             return range.start <= neighbor && neighbor <= range.end && (range.end < source.start || range.start > source.end);
@@ -471,9 +472,12 @@
         var ranges = branchRanges();
         var pairedColumns = pairedColumnIds(fieldGroups, ranges);
         var branchAnchors = new Map();
+
         document.getElementById('field-count').textContent = schema.fields.length + ' of ' + maxFields + ' fields';
         if (!schema.fields.length) { canvas.appendChild(el('p', 'builder-empty', 'Start with a question. Use + to add one, then choose its type.')); }
         schema.fields.forEach(function (field, index) {
+            if (fixedFields && field.attachedTo) { return; }
+            var attachment = fixedFields && schema.fields[index + 1]?.attachedTo === field.id ? schema.fields[index + 1] : null;
             var grouped = field.showWhen && !['section','step'].includes(field.type);
             if (grouped) {
                 var key = JSON.stringify(field.showWhen);
@@ -496,6 +500,11 @@
                 }
                 destination=activeAddress.grid;
             }else{activeAddress=null;}
+            if (attachment) {
+                var pair = registrationPair(field);
+                destination.appendChild(pair);
+                destination = pair;
+            }
             var card = el('article', 'builder-field' + (field.id === selected ? ' is-selected' : '') + (field.type === 'step' ? ' is-step' : ''));
             if (field.type === 'section') { card.classList.add('is-section'); }
             if (['step','section'].includes(field.type)) {
@@ -504,7 +513,7 @@
             if (grouped) { card.classList.add('is-branch-child'); }
             if (field.width === 'half' && !['section', 'step'].includes(field.type)) { card.classList.add('form-field-half'); }
             if (field.startRow) { card.classList.add('form-field-row-start'); }
-            if (field.branching || ranges[index].end > index) {
+            if (field.branching || (!attachment && ranges[index].end > index)) {
                 card.dataset.branchSource = field.id;
                 card.appendChild(el('div', 'builder-branch-card-label', 'Branching Question'));
             }
@@ -572,6 +581,7 @@
                 var mock = el('span', 'mock-input' + (field.type === 'textarea' ? ' mock-textarea' : ''), field.type === 'select' ? 'Choose an option' : field.type === 'checkbox' ? 'Checkbox' : field.type === 'radio' ? choices(field).map(function (choice) { return choice.label; }).join(' / ') : types[field.type]);
                 select.appendChild(mock);
             }
+
             if (field.help) { select.appendChild(el('span', 'builder-help', field.help)); }
             if (field.listId) { select.appendChild(el('span', 'validation-source-note', 'Shared list: ' + field.listName)); }
             var tools = el('div', 'builder-field-tools');
@@ -602,6 +612,10 @@
                 schema.fields.splice(index, 1); selected = schema.fields[Math.min(index, schema.fields.length - 1)]?.id || null; markChanged(); renderCanvas(); renderSettings();
                 var target = selected ? settings.querySelector('input') : document.querySelector('[data-add-field]'); target.focus(); announce('Field removed from this form. Existing ' + recordLabel + ' keep their answers.');
             }));
+            }
+            if (attachment) {
+                select.appendChild(el('span', 'builder-attached-checkbox', attachment.label));
+                if (attachment.help) { select.appendChild(el('span', 'builder-help', attachment.help)); }
             }
             card.appendChild(select);
             if(!fieldGroup && field.fieldTemplate && groupCatalog[field.fieldTemplate.group])card.appendChild(el('span','builder-template-badge',groupCatalog[field.fieldTemplate.group].label+' · Reusable field'));
@@ -648,11 +662,24 @@
         var group = el('div', 'builder-setting'); group.dataset.control = control.id;
         var label = el('label', '', labelText); label.htmlFor = control.id; group.append(label, control); return group;
     }
+    function helpTextSetting(field, attached) {
+        var help = el('textarea'); help.id = attached ? 'setting-attached-help' : 'setting-help'; help.rows = 1; help.maxLength = 500; help.value = field.help;
+        help.addEventListener('input', function () { field.help = help.value; markChanged(); renderCanvas(); });
+        return setting(attached ? field.label + ' help text' : 'Help text', help);
+    }
     function renderSettings() {
         settings.replaceChildren();
         var field = schema.fields.find(function (item) { return item.id === selected; });
         document.getElementById('inspector-description').textContent = field ? types[field.type] : 'Select a field to get started.';
         if (!field) { settings.appendChild(el('p', 'builder-empty', 'Every field has a purpose. Add one, then make it yours.')); return; }
+        if (fixedFields && field.type !== 'section') {
+            var heading = el('h3', 'builder-fixed-question', field.label);
+            if (field.required) { heading.appendChild(el('span', 'required-mark', ' *')); }
+            settings.append(heading, helpTextSetting(field));
+            var attachment = schema.fields.find(function (item) { return item.attachedTo === field.id; });
+            if (attachment) { settings.appendChild(helpTextSetting(attachment, true)); }
+            return;
+        }
         var label = el('input'); label.id = 'setting-label'; label.value = field.label; label.maxLength = 160;
         label.addEventListener('input', function () { field.label = label.value; markChanged(); renderCanvas(); });
         settings.appendChild(setting(field.type === 'step' ? 'Step title' : 'Question', label));
@@ -710,8 +737,7 @@
             });
             settings.appendChild(postalBox);
         }
-        var help = el('textarea'); help.id = 'setting-help'; help.rows = 1; help.maxLength = 500; help.value = field.help;
-        help.addEventListener('input', function () { field.help = help.value; markChanged(); renderCanvas(); }); settings.appendChild(setting('Help text', help));
+        settings.appendChild(helpTextSetting(field));
         if (!fixedFields && ['select', 'radio'].includes(field.type)) {
             var source = el('select'); source.id = 'setting-choice-source';
             var manual = el('option', '', 'Custom choices for this field'); manual.value = ''; source.appendChild(manual);
@@ -882,13 +908,38 @@
     saveButton.addEventListener('click', saveCurrentForm);
 
     var leaveDialog = document.getElementById('leave-form-dialog');
-    var pendingDestination = '';
     if (leaveDialog) {
+        var pendingLeave;
         var leaveStatus = document.getElementById('leave-form-status');
+        var keepEditing = document.getElementById('keep-editing-form');
+        var discard = document.getElementById('discard-form-and-leave');
+        var saveAndLeave = document.getElementById('save-form-and-leave');
         function leaveEditor() {
-            var destination = pendingDestination;
-            if (!destination) { return; }
-            pendingDestination = ''; dirty = false; leaveDialog.close(); window.location.assign(destination);
+            if (!pendingLeave || saving) { return; }
+            var leave = pendingLeave;
+            pendingLeave = null;
+            dirty = false;
+            if (leaveDialog.open) { leaveDialog.close(); }
+            leave();
+        }
+        function requestLeave(leave) {
+            if (saving || leaveDialog.open) { return; }
+            pendingLeave = leave;
+            if (!dirty) { leaveEditor(); return; }
+            leaveStatus.textContent = '';
+            leaveDialog.showModal();
+        }
+        var embeddedClose = document.querySelector('[data-applicant-close-registration]');
+        if (embeddedClose) {
+            function requestClose() {
+                requestLeave(function () { root.dispatchEvent(new CustomEvent('form-editor:close', {bubbles: true})); });
+            }
+            embeddedClose.addEventListener('click', requestClose);
+            document.addEventListener('keydown', function (event) {
+                if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) { return; }
+                event.preventDefault();
+                requestClose();
+            });
         }
         window.addEventListener('click', function (event) {
             if (!dirty || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { return; }
@@ -898,19 +949,33 @@
             if (!['http:', 'https:'].includes(destination.protocol)) { return; }
             var current = new URL(window.location.href);
             if (destination.origin === current.origin && destination.pathname === current.pathname && destination.search === current.search) { return; }
-            event.preventDefault(); pendingDestination = destination.href; leaveStatus.textContent = '';
-            if (!leaveDialog.open) { leaveDialog.showModal(); }
+            event.preventDefault();
+            requestLeave(function () { window.location.assign(destination.href); });
         });
-        document.getElementById('keep-editing-form').addEventListener('click', function () { pendingDestination = ''; leaveDialog.close(); });
-        leaveDialog.addEventListener('cancel', function () { pendingDestination = ''; });
-        document.getElementById('discard-form-and-leave').addEventListener('click', leaveEditor);
-        document.getElementById('save-form-and-leave').addEventListener('click', async function () {
-            var button = this; button.disabled = true; leaveStatus.textContent = 'Saving changes...';
-            try { if (await saveCurrentForm()) { leaveEditor(); } else { leaveStatus.textContent = lastSaveError || 'Changes remain unsaved. Keep editing to review them, or choose Leave without saving.'; } }
-            finally { button.disabled = false; }
+        keepEditing.addEventListener('click', function () { leaveDialog.close(); });
+        leaveDialog.addEventListener('close', function () {
+            if (!leaveDialog.open) { pendingLeave = null; }
+        });
+        leaveDialog.addEventListener('cancel', function (event) {
+            if (saving) { event.preventDefault(); }
+        });
+        discard.addEventListener('click', leaveEditor);
+        saveAndLeave.addEventListener('click', async function () {
+            keepEditing.disabled = discard.disabled = saveAndLeave.disabled = true;
+            leaveStatus.textContent = 'Saving changes…';
+            try {
+                if (await saveCurrentForm()) { leaveEditor(); }
+                else { leaveStatus.textContent = lastSaveError || 'Changes remain unsaved. Keep editing to review them, or choose Leave without saving.'; }
+            } finally {
+                keepEditing.disabled = discard.disabled = saveAndLeave.disabled = false;
+                if (leaveDialog.open) { keepEditing.focus(); }
+            }
         });
     }
 
+    function registrationPair(parent) {
+        return el('div', 'applicant-registration-pair' + (parent.width === 'half' ? ' applicant-registration-pair-half' : ''));
+    }
     function previewField(field) {
         var wrapper = el('div', 'application-field' + (field.width === 'half' ? ' form-field-half' : '') + (field.startRow ? ' form-field-row-start' : ''));
         if(field.postalLookup)wrapper.dataset.postalBinding=JSON.stringify(field.postalLookup);
@@ -975,7 +1040,18 @@
         preview.appendChild(el('p', 'muted preview-intro', schema.description));
         var content = el('div'); content.dataset.stepContent = '';
         coreFields.head.filter(coreIncluded).forEach(function (field) { content.appendChild(previewField(coreWording(field))); });
-        schema.fields.forEach(function (field) { content.appendChild(previewField(field)); });
+        schema.fields.forEach(function (field, index) {
+            var preview = previewField(field);
+            if (fixedFields && schema.fields[index + 1]?.attachedTo === field.id) {
+                var pair = registrationPair(field);
+                pair.appendChild(preview);
+                content.appendChild(pair);
+            } else if (fixedFields && field.attachedTo) {
+                content.lastElementChild.appendChild(preview);
+            } else {
+                content.appendChild(preview);
+            }
+        });
         coreFields.tail.forEach(function (field) { content.appendChild(previewField(coreWording(field))); });
         preview.appendChild(content);
         var actions = el('div', 'preview-step-actions'); actions.dataset.stepActions = '';

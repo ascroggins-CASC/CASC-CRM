@@ -18,6 +18,9 @@
                 deleteForm.elements.list_id.value = button.dataset.deleteList;
                 deleteForm.elements.revision.value = button.dataset.revision;
                 document.getElementById('list-delete-description').textContent = 'Delete “' + button.dataset.listName + '”?';
+                document.getElementById('list-delete-impact').textContent = button.hasAttribute('data-delete-example')
+                    ? 'This removes the example from Validation lists. Its choices stay on the starter form.'
+                    : 'This permanently removes the unused list and its choices.';
                 deleteError.hidden = true;
                 deleteDialog.showModal();
             });

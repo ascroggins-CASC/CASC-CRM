@@ -32,5 +32,49 @@ function termRow(body){const match=body.match(/<tr data-record[^>]*data-sort-nam
     const current=await request('?page=validation-lists');assert.equal((await request('?page=validation-lists',{...fields,csrf:await token(),revision:field(termRow(current.body),'revision'),disabled:'0'})).status,303);
     assert.equal((await request(route,{action:'save-form',csrf:await token(),revision:String(schema.revision),schema:JSON.stringify(schema)})).status,200,'Re-enabled list is not available to new questions');
     assert.equal((await request('?page=application-forms',{action:'delete-form',csrf:await token(),form_id:id,revision:'2'})).status,303);
-    console.log('Validation list status HTTP passed: default alphabetical HTML, used-list disable/enable, preserved choices and existing forms, blocked new assignments, CSRF/stale checks and module roles.');
+    const examples = await request('?page=validation-lists');
+    assert.match(examples.body, /data-delete-list="academic_programs" data-delete-example/);
+    const beforeRemoval = json((await request('?page=application-form')).body, 'application-schema');
+    const deleted = await request('?page=validation-lists', {action:'delete-list', csrf:await token(), list_id:'academic_programs', revision:'1'});
+    assert.equal(deleted.status, 200, deleted.body);
+    assert.equal(JSON.parse(deleted.body).deleted, true);
+    const afterRemoval = json((await request('?page=application-form')).body, 'application-schema');
+    const program = afterRemoval.fields.find(item=>item.id==='program');
+    assert.equal(program.listId, undefined);
+    assert.ok(program.options.includes('Nursing'));
+    assert.equal(afterRemoval.revision, beforeRemoval.revision + 1);
+    assert.doesNotMatch((await request('?page=validation-lists')).body, /data-delete-list="academic_programs"/);
+    console.log('Validation list status HTTP passed: alphabetical listing, example removal, saved choices, authorization, revisions and status controls.');
+
+    const configRoute = '?page=crm-config&tab=modules';
+    const cleanup = {action:'clear-sample-records', csrf:await token(), confirm_remove:'1'};
+    assert.equal((await request(configRoute, cleanup)).status,403);
+    await role('admin');
+    assert.match((await request(configRoute)).body,/Remove sample records/);
+    assert.equal((await request(configRoute, {...cleanup,csrf:'invalid'})).status,403);
+    assert.equal((await request(configRoute, {...cleanup,csrf:await token(),confirm_remove:''})).status,422);
+
+    for (const [module,list,editor] of [
+        ['admissions','application-forms','application-form'],
+        ['recruitment','recruitment-forms','recruitment-form'],
+    ]) {
+        const hub = await request('?page=form-editor&module='+module);
+        const action = hub.body.match(/<form[^>]*class="form-delete-action"[^>]*>[\s\S]*?<\/form>/)?.[0];
+        assert.ok(action, 'Missing example removal for '+module);
+        assert.equal(field(action,'form_id'),'general');
+        assert.equal((await request('?page='+list,{
+            action:'delete-form', csrf:await token(), form_id:'general', revision:field(action,'revision'),
+        })).status,303);
+        assert.equal((await request('?page='+editor+'&id=general')).status,404);
+    }
+    assert.match((await request('?page=application-start')).body,/no Admissions forms/);
+    assert.match((await request('?page=inquiry-start')).body,/no Recruitment forms/);
+    assert.equal((await request('inquire.php')).status,404);
+    assert.equal((await request(configRoute, {...cleanup,csrf:await token()})).status,303);
+    assert.match((await request(configRoute)).body,/Sample records removed/);
+    cookie = '';
+    await role('admin');
+    assert.match((await request(configRoute)).body,/Built-in sample records are turned off/);
+    assert.equal((await request('?page=application-edit&id=APP-1001')).status,404);
+    console.log('Example data HTTP passed for form removal, empty entry pages, cleanup permissions and a fresh session.');
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

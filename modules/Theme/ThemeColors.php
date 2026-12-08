@@ -7,10 +7,8 @@ namespace App\Modules\Theme;
 /**
  * The colour model behind the Theme page.
  *
- * An administrator chooses five colours per mode (light and dark): accent, page background, cards, sidebar
- * and text. Every other colour the stylesheet uses (hover, borders, muted text, tints) is worked out from those
- * five, and combinations that would be hard to read are refused. The same formulas are in
- * public/static/js/theme.js for the live preview; change them together.
+ * Presets and legacy custom palettes define five colours per mode. The current custom editor
+ * derives both modes from two brand colours. Preview and save share the same colour model.
  */
 final class ThemeColors
 {
@@ -74,7 +72,7 @@ final class ThemeColors
 
     public static function isHex(mixed $v): bool
     {
-        return is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', $v) === 1;
+        return is_string($v) && preg_match('/\A#[0-9a-fA-F]{6}\z/', $v) === 1;
     }
 
     /**
@@ -96,6 +94,41 @@ final class ThemeColors
             }
         }
         return $out;
+    }
+
+    /** Derive readable light and dark palettes from two brand colours. */
+    public static function fromBrandColors(string $accent, string $flare): array
+    {
+        $colors = [
+            'light' => [
+                'accent' => $accent, 'text' => '#1a2230',
+                'bg' => self::mix('#f5f6f8', $flare, .12),
+                'surface' => self::mix('#ffffff', $flare, .045),
+                'sidebar' => self::mix('#ffffff', $flare, .10),
+            ],
+            'dark' => [
+                'accent' => $accent, 'text' => '#e6e9ef',
+                'bg' => self::mix('#0d1117', $flare, .09),
+                'surface' => self::mix('#161b22', $flare, .065),
+                'sidebar' => self::mix('#12171e', $flare, .10),
+            ],
+        ];
+        foreach ($colors as $mode => &$palette) {
+            $dark = $mode === 'dark';
+            $toward = $dark ? '#ffffff' : '#000000';
+            for ($step = 0; $step <= 20; $step++) {
+                $palette['accent'] = self::mix($accent, $toward, $step / 20);
+                $soft = self::mix($palette['surface'], $palette['accent'], $dark ? .14 : .09);
+                if (min(
+                    self::contrast($palette['accent'], $palette['bg']),
+                    self::contrast($palette['accent'], $palette['surface']),
+                    self::contrast($palette['accent'], $palette['sidebar']),
+                    self::contrast($palette['accent'], $soft),
+                ) >= self::MIN_CONTRAST) { break; }
+            }
+        }
+        unset($palette);
+        return $colors;
     }
 
     /**
@@ -195,7 +228,7 @@ final class ThemeColors
         return $out;
     }
 
-    // ------------------------------------------------------------------ colour maths (mirrored in theme.js)
+    // ------------------------------------------------------------------ colour maths
 
     /** @return array{0:int,1:int,2:int} */
     private static function rgb(string $hex): array

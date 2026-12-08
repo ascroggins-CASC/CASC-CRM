@@ -1,5 +1,17 @@
-<?php $formUsed = \App\Core\FormUsage::used($formModule, $formId); ?>
-<?php if ($formId === 'general'): ?>
+<?php
+$formExample = $formId === 'general' && match ($formModule) {
+    'admissions' => \App\Modules\Applications\DemoApplications::isStarterForm($form),
+    'recruitment' => \App\Modules\Recruiting\DemoRecruitmentForms::isStarterForm($form),
+    default => false,
+};
+$formUsed = $formExample
+    ? ($formModule === 'admissions'
+        ? \App\Modules\Applications\DemoApplications::starterInUse()
+        : \App\Core\FormUsage::starterUsed($formModule))
+    : \App\Core\FormUsage::used($formModule, $formId);
+?>
+<?php if ($formExample): ?><span class="preview-label">Example</span><?php endif; ?>
+<?php if ($formId === 'general' && !$formExample): ?>
 <?php elseif ($formUsed): ?><span class="muted small">In use</span>
 <?php else: ?>
 <form method="post" action="<?= e(page_url($formListRoute)) ?>" class="form-delete-action" data-delete-form-name="<?= e($form['name']) ?>">

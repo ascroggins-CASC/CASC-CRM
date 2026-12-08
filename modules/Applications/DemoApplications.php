@@ -41,7 +41,14 @@ final class DemoApplications
             if (!isset($_SESSION['application_demo']['records'])) { $_SESSION['application_demo']['records'] = self::initialRecords($demo, Lists::resolveSchema($_SESSION['application_demo']['schema'])); }
             return;
         }
-        $schema = ['name' => 'General admissions application', 'description' => 'Tell us a little about the student and their plans for college.', 'revision' => 1, 'fields' => [
+        $schema = Lists::bindDefaults(self::starterForm());
+        $records = self::initialRecords($demo, $schema);
+        $_SESSION['application_demo'] = ['schema' => $schema, 'records' => $records, 'listsIntegrated' => true];
+    }
+
+    private static function starterForm(): array
+    {
+        return ['name' => 'General admissions application', 'description' => 'Tell us a little about the student and their plans for college.', 'revision' => 1, 'fields' => [
             ['id' => 'entry', 'type' => 'section', 'label' => 'College plans', 'help' => 'Choose a starting point. Staff can update these details later.', 'required' => false, 'options' => []],
             ['id' => 'term', 'type' => 'select', 'label' => 'Entry term', 'help' => '', 'required' => true, 'options' => ['Spring 2027', 'Fall 2027']],
             ['id' => 'program', 'type' => 'select', 'label' => 'Program of interest', 'help' => '', 'required' => true, 'options' => ['Nursing', 'Business Administration', 'Computer Science', 'Welding Technology', 'Education', 'General Studies']],
@@ -50,9 +57,22 @@ final class DemoApplications
             ['id' => 'phone', 'type' => 'tel', 'label' => 'Phone number', 'help' => 'Optional for this sample form.', 'required' => false, 'options' => []],
             ['id' => 'interests', 'type' => 'textarea', 'label' => 'What would you like us to know?', 'help' => 'Interests, questions, or a preferred time to connect.', 'required' => false, 'options' => []],
         ]];
-        $schema = Lists::bindDefaults($schema);
-        $records = self::initialRecords($demo, $schema);
-        $_SESSION['application_demo'] = ['schema' => $schema, 'records' => $records, 'listsIntegrated' => true];
+    }
+
+    public static function isStarterForm(array $form): bool
+    {
+        return \App\Core\SampleData::matchesStarterForm($form, self::starterForm());
+    }
+
+    public static function starterInUse(): bool
+    {
+        if (\App\Core\FormUsage::starterUsed('admissions')) { return true; }
+        require_once dirname(__DIR__) . '/Workflows/WorkflowLibrary.php';
+        try {
+            return in_array('general', array_column(\App\Modules\Workflows\WorkflowLibrary::all(), 'formId'), true);
+        } catch (\RuntimeException) {
+            return true;
+        }
     }
 
     private static function initialRecords(array $demo, array $schema): array
@@ -62,7 +82,7 @@ final class DemoApplications
         foreach ($demo['admissions'] as $index => $row) {
             $person = $demo['people'][$row['person']];
             $id = 'APP-' . (1001 + $index);
-            $records[$id] = ['id' => $id, 'name' => $person['name'], 'email' => $person['email'], 'status' => $row['status'] === 'Missing documents' ? 'Draft' : 'Ready for review', 'updated' => 'Nov 6, 2026', 'revision' => 1, 'schema' => $schema, 'values' => ['term' => Lists::codeForLabel('terms', $person['term']), 'program' => Lists::codeForLabel('academic_programs', $person['program']), 'student_type' => 'FIRST', 'phone' => '', 'interests' => '']];
+            $records[$id] = ['id' => $id, 'name' => $person['name'], 'email' => $person['email'], 'status' => $row['status'] === 'Missing documents' ? 'Draft' : 'Ready for review', 'updated' => 'Nov 6, 2026', 'revision' => 1, 'schema' => $schema, 'values' => ['term' => Lists::codeForLabel('terms', $person['term']), 'program' => Lists::codeForLabel('academic_programs', $person['program']), 'student_type' => Lists::codeForLabel('student_type', 'First-time college student'), 'phone' => '', 'interests' => '']];
         }
         return $records;
     }
@@ -94,7 +114,13 @@ final class DemoApplications
         $form = self::forms()[$id] ?? null;
         if ($form === null) { throw new \RuntimeException('Admissions form not found.', 404); }
         if ($form['revision'] !== $revision) { throw new \RuntimeException('This form changed. Reload before deleting.', 409); }
-        if ($id === 'general') { throw new \RuntimeException('The general form is required and cannot be deleted.', 422); }
+        if ($id === 'general') {
+            if (!self::isStarterForm($form) || self::starterInUse()) {
+                throw new \RuntimeException('Only an untouched example form without saved applications or workflows can be removed.', 422);
+            }
+            $_SESSION['application_demo']['schema'] = [];
+            return;
+        }
         if (\App\Core\FormUsage::used('admissions', $id)) { throw new \RuntimeException('This form has been used by an application and cannot be deleted.', 422); }
         unset($_SESSION['application_demo']['forms'][$id]);
     }

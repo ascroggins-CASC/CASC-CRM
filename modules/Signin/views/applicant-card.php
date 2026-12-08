@@ -9,15 +9,19 @@ $bannerColor = $settings['banner_color'];
 $bannerText = $bannerColor !== '' && \App\Modules\Theme\ThemeColors::luminance($bannerColor) > .179 ? '#000000' : '#ffffff';
 $welcomeColor = $settings['welcome_background_color'];
 $welcomeText = \App\Modules\Theme\ThemeColors::luminance($welcomeColor) > .179 ? '#000000' : '#ffffff';
+$appearance = $screen === 'register' ? 'panorama' : $settings['appearance'];
 $formBackground = $screen === 'register' ? 'registration_background_' : 'form_background_';
 $formColor = $settings[$formBackground . 'color'];
 $formTransparency = $settings[$formBackground . 'transparency'];
-$formDefaultColor = \App\Modules\Theme\ThemeColors::PALETTES[$siteTheme['palette']]['light']['surface'];
+$formPalette = \App\Modules\Theme\ThemeSettings::paletteColors($siteTheme)['light'];
+$formDefaultColor = $formPalette['surface'];
 $formColor = $formColor ?: $formDefaultColor;
 $customFormColor = $formTransparency > 0 || $formColor !== $formDefaultColor;
 $formText = $customFormColor && \App\Modules\Theme\ThemeColors::luminance($formColor) > .179 ? '#000000' : '#ffffff';
+$contrastRegistrationButton = $screen === 'register' && $customFormColor
+    && \App\Modules\Theme\ThemeColors::contrast($formColor, $formPalette['accent']) < 3;
 ?>
-<div class="applicant-stage" data-applicant-stage data-screen="<?= e($screen) ?>"<?= $settings['background_lighting'] >= 65 ? ' data-light-photo' : '' ?> style="--applicant-background-lighting:<?= $settings['background_lighting'] ?>;--applicant-logo-size:<?= $settings['logo_size'] ?>" data-appearance="<?= e($settings['appearance']) ?>"<?= $settings['hide_banner'] ? ' data-hide-banner' : '' ?><?= $formTransparency > 0 ? ' data-form-translucent' : '' ?><?= $isEditor ? ' data-applicant-region="appearance"' : '' ?>>
+<div class="applicant-stage" data-applicant-stage data-screen="<?= e($screen) ?>"<?= $settings['background_lighting'] >= 65 ? ' data-light-photo' : '' ?> style="--applicant-background-lighting:<?= $settings['background_lighting'] ?>;--applicant-logo-size:<?= $settings['logo_size'] ?>" data-appearance="<?= e($appearance) ?>"<?= $settings['hide_banner'] ? ' data-hide-banner' : '' ?><?= $formTransparency > 0 ? ' data-form-translucent' : '' ?><?= $isEditor ? ' data-applicant-region="appearance" data-registration-accent="' . e($formPalette['accent']) . '"' : '' ?>>
     <?php if (empty($fullPageCover)): ?><img class="applicant-cover" data-applicant-cover data-applicant-image="background" alt=""<?= $settings['background'] === '' ? ' hidden' : ' src="' . e($settings['background']) . '"' ?>><?php endif; ?>
     <section class="applicant-welcome" aria-label="Welcome">
         <div class="applicant-campus applicant-welcome-brand"<?= $isEditor ? ' data-applicant-banner' : '' ?> data-banner-logo-alignment="<?= e($settings['banner_logo_alignment']) ?>" style="--applicant-banner-opacity:<?= $settings['banner_opacity'] ?><?= $bannerColor !== '' ? ';--applicant-banner-color:' . e($bannerColor) . ';--applicant-banner-text:' . e($bannerText) : '' ?>">
@@ -30,7 +34,7 @@ $formText = $customFormColor && \App\Modules\Theme\ThemeColors::luminance($formC
             <p class="applicant-welcome-intro"><?php $editText('intro'); ?></p>
         </div>
     </section>
-    <section class="applicant-credentials"<?php if ($customFormColor): ?> data-custom-form-background style="--applicant-form-color:<?= e($formColor) ?>;--applicant-form-text:<?= e($formText) ?><?= $formTransparency > 0 ? ';--applicant-form-transparency:' . $formTransparency : '' ?>"<?php endif; ?><?= $isEditor ? ' data-applicant-region="' . ($screen === 'register' ? 'registration' : 'form') . '"' : '' ?>>
+    <section class="applicant-credentials"<?= $contrastRegistrationButton ? ' data-contrast-registration-button' : '' ?><?php if ($customFormColor): ?> data-custom-form-background style="--applicant-form-color:<?= e($formColor) ?>;--applicant-form-text:<?= e($formText) ?><?= $formTransparency > 0 ? ';--applicant-form-transparency:' . $formTransparency : '' ?>"<?php endif; ?><?= $isEditor ? ' data-applicant-region="' . ($screen === 'register' ? 'registration' : 'form') . '"' : '' ?>>
         <?php if ($isEditor): ?>
             <div class="applicant-registration-overlay" data-applicant-screen="register"<?= $screen !== 'register' ? ' hidden' : '' ?>>
                 <div class="applicant-registration-overlay-actions">

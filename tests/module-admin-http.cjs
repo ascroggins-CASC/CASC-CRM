@@ -128,6 +128,16 @@ async function saveList(id, list) { return request('?page=validation-list-edit' 
             }
         }
         const work = await request('?page=work');
+        const migrationPage = await request('?page=migrations');
+        if (selected === 'admin') {
+            assert.equal(migrationPage.status, 200);
+            assert.match(migrationPage.body, /Check database connection/);
+            assert.match(migrationPage.body, />Not checked<\/span>/);
+        } else {
+            assert.equal(migrationPage.status, 403);
+        }
+        const csrf = selected === 'admin' ? 'invalid' : await token();
+        assert.equal((await request('?page=migrations', {action:'check-database', csrf})).status, 403);
         if (selected !== 'admin') assert.doesNotMatch(work.body, /href="[^"]*page=(users|theme|email|signin|migrations|api-config)(?:&|%26|")/);
         for (const page of ['application-form', 'recruitment-form']) {
             if (!config[page].includes(selected)) { assert.doesNotMatch(work.body, new RegExp('href="[^\\"]*page=' + page + '"')); continue; }

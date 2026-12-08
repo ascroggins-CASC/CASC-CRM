@@ -21,12 +21,22 @@ final class DemoRecruitmentForms
     public static function seed(): void
     {
         Lists::seed();
-        $_SESSION['recruitment_form'] ??= ['name' => 'What would you like to know?',
+        $_SESSION['recruitment_form'] ??= self::starterForm();
+    }
+
+    private static function starterForm(): array
+    {
+        return ['name' => 'What would you like to know?',
             'description' => 'Explore programs, ask about campus visits, or tell us how we can help. No account needed.',
             'revision' => 1, 'fields' => [
                 ['id' => 'program', 'type' => 'select', 'label' => 'Program of interest', 'help' => 'Choose a program, or leave this blank if you are still exploring.', 'required' => false, 'listId' => 'academic_programs', 'options' => []],
                 ['id' => 'term', 'type' => 'select', 'label' => 'When would you like to start?', 'help' => '', 'required' => false, 'listId' => 'terms', 'options' => []],
             ]];
+    }
+
+    public static function isStarterForm(array $form): bool
+    {
+        return \App\Core\SampleData::matchesStarterForm($form, self::starterForm());
     }
 
     public static function forms(): array
@@ -70,7 +80,13 @@ final class DemoRecruitmentForms
         $form = self::forms()[$id] ?? null;
         if ($form === null) { throw new \RuntimeException('Recruitment form not found.', 404); }
         if ($form['revision'] !== $revision) { throw new \RuntimeException('This form changed. Reload before deleting.', 409); }
-        if ($id === 'general') { throw new \RuntimeException('The general form is required and cannot be deleted.', 422); }
+        if ($id === 'general') {
+            if (!self::isStarterForm($form) || \App\Core\FormUsage::starterUsed('recruitment')) {
+                throw new \RuntimeException('Only an untouched example form without saved inquiries can be removed.', 422);
+            }
+            $_SESSION['recruitment_form'] = [];
+            return;
+        }
         if (\App\Core\FormUsage::used('recruitment', $id)) { throw new \RuntimeException('This form has been used by an inquiry and cannot be deleted.', 422); }
         unset($_SESSION['recruitment_forms'][$id]);
     }

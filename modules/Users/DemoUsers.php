@@ -20,6 +20,7 @@ final class DemoUsers
             unset($user);
             return;
         }
+        if (!empty($_SESSION['sample_data_disabled'])) { $_SESSION['users_demo'] = []; return; }
         $rows = [
             ['Jamie', 'Reed', 'jreed', 'jamie.reed@example.com', 'admin', true],
             ['Taylor', 'Brooks', 'tbrooks', 'taylor.brooks@example.com', 'recruitment', true],

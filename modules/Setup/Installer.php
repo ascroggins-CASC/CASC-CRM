@@ -117,7 +117,7 @@ final class Installer
             }
             $theme = ThemeSettings::current();
             ThemeSettings::save(['theme_revision' => ThemeSettings::revision(), 'site_name' => $campus,
-                'privacy_email' => $privacy, 'palette' => $theme['palette']]);
+                'privacy_email' => $privacy, 'palette' => $theme['palette'], 'brand_colors' => ThemeSettings::brandColors($theme)]);
             StaffUsers::bootstrap($admin, $adminPassword);
             // StaffUsers also writes its own independent authentication marker.
             self::write($storage . '/setup-complete', "CoCampus installed.\n");

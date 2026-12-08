@@ -11,7 +11,7 @@
     var connectionEpoch = 0;
     var panel = document.getElementById('api-preview-panel');
     var status = document.getElementById('api-preview-status');
-    var mapping = document.getElementById('api-mapping-status');
+    var sample = document.getElementById('api-sample');
     var tableBox = document.getElementById('api-preview-table');
     var reload = document.getElementById('reload-api-resources');
     var loadCatalogButton = document.getElementById('load-api-resources');
@@ -97,6 +97,10 @@
         searchSequence++; clearTimeout(searchTimer); searchTimer = setTimeout(filterResources, 250);
     }); }
     var mappingPanel = document.getElementById('api-field-mapping');
+    form.addEventListener('invalid', function (event) {
+        var disclosure = event.target.closest?.('.api-mapping-disclosure');
+        if (disclosure) { disclosure.open = true; }
+    }, true);
     var mappingKeys = ['code', 'label', 'description', 'active'];
     var fields = [], fieldValues = {}, fieldsLoaded = false;
     var pendingMapping = saved.mapping || ((resource.value === 'academic-periods' || resource.value === 'academic-programs') ? {code:'/code',label:'/title',description:'',active:'',activeValue:''} : {});
@@ -204,7 +208,7 @@
     async function preview(refresh) {
         var ticket = ++sequence;
         reload.disabled = !liveEnabled;
-        tableBox.replaceChildren(); mapping.textContent = '';
+        tableBox.replaceChildren();
         lastPreview = null; columnSummary.textContent = '';
         if (!liveEnabled) { status.textContent = 'Open this page on the host computer at localhost to preview or import API choices.'; return; }
         if (source.value !== 'api' || !resource.value || !selected()) { status.textContent = 'Choose a resource to inspect up to 20 rows in reverse order.'; return; }
@@ -224,8 +228,13 @@
             if (result.order === 'startOn-desc') { status.textContent += ' Newest start dates first.'; }
             else if (result.order === 'api-reversed') { status.textContent += ' Last records in reverse API order; chronological order is not provided.'; }
             else if (result.order === 'sample-reversed') { status.textContent += ' Sample reversed; the API did not provide a total count.'; }
-            mapping.textContent = 'Choose your fields below, then select Save mapping & load choices to populate the table.';
-        } catch (error) { if (ticket === sequence) { status.textContent = error.message; } }
+            reload.textContent = 'Refresh API sample';
+        } catch (error) {
+            if (ticket === sequence) {
+                status.textContent = error.message;
+                if (sample) { sample.open = true; }
+            }
+        }
         finally { if (ticket === sequence) { reload.disabled = !liveEnabled; } }
     }
     async function load(force) {
@@ -275,15 +284,20 @@
         if (saved.id || saved.paged) { useConfiguredResources(''); } else { load(true); }
     }); }
     loadCatalogButton.addEventListener('click', function () { load(true); });
-    reload.addEventListener('click', function () { preview(true); });
+    reload.addEventListener('click', function () {
+        if (sample) { sample.open = true; }
+        preview(true);
+    });
     if (saved.id || saved.paged) {
         panel.hidden = source.value !== 'api'; useConfiguredResources(resource.value || saved.resource);
         searchStatus.textContent = liveEnabled ? 'Resource list not loaded. Select Load API resources to view it.' : 'Resource list not loaded. Live discovery is unavailable.';
-        status.textContent = 'Saved choices are kept below. Refresh selected resource loads only its API preview.';
+        status.textContent = 'Load an API sample to inspect the available fields.';
+        renderMappings();
         if (bootstrap?.preview && resource.value === bootstrap.previewResource) {
             fields = bootstrap.preview.fields || []; fieldValues = bootstrap.preview.fieldValues || {}; fieldsLoaded = true;
             lastPreview = bootstrap.preview; renderMappings(); renderTable(lastPreview);
-            status.textContent = 'Showing the cached preview. Refresh selected resource fetches a fresh sample.';
+            status.textContent = 'Showing the cached sample. Refresh to fetch the latest rows.';
+            reload.textContent = 'Refresh API sample';
         }
         loadCatalogButton.disabled = !liveEnabled;
         reload.disabled = !liveEnabled;

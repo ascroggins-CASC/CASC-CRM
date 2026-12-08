@@ -138,6 +138,13 @@ function token(html) {
         const login = await request('/login.php');
         assert.equal((await request('/login.php',{csrf:token(login.body),username:install.username,password})).status,303);
         assert.equal((await request('/')).status,200);
+        const migrations = await request('/?page=migrations');
+        assert.match(migrations.body, /Check database connection/);
+        assert.equal((await request('/?page=migrations',{action:'check-database',csrf:'invalid'})).status,403);
+        const status = await request('/?page=migrations',{action:'check-database',csrf:token(migrations.body)});
+        assert.equal(status.status,200);
+        assert.match(status.body,/Database connected\. The migration journal was read\./);
+        assert.equal((status.body.match(/>Applied<\/span>/g)||[]).length,7);
         console.log('MariaDB schema, private files, one-time lockout, and first administrator sign-in passed.');
     }
     console.log('Initial setup HTTP passed: shared pool, installer IP, forged-header rejection, legacy setup key, CSRF, and initial redirect.');

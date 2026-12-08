@@ -14,9 +14,15 @@ final class DemoValidationLists
     {
         return ($list['source'] ?? '') === 'api' && ($list['resource'] ?? '') === 'educational-institutions' ? EthosReferenceData::INSTITUTION_LIMIT : 500;
     }
+    private const STARTER_BINDINGS = [
+        'terms' => 'term', 'academic_programs' => 'program', 'student_type' => 'student_type',
+        'example_terms' => 'term', 'example_academic_programs' => 'program', 'example_student_type' => 'student_type',
+    ];
+
     public static function seed(): void
     {
         if (isset($_SESSION['validation_lists'])) { return; }
+
         $item = static fn (string $code, string $label, string $description = ''): array => compact('code', 'label', 'description') + ['active' => true];
         $_SESSION['validation_lists'] = [
             'terms' => ['id' => 'terms', 'name' => 'Terms', 'description' => 'The term when the student plans to begin classes.', 'source' => 'api', 'resource' => '', 'revision' => 1, 'items' => [$item('2027SP', 'Spring 2027', 'Classes beginning in spring 2027.'), $item('2027FA', 'Fall 2027', 'Classes beginning in fall 2027.')]],
@@ -63,21 +69,46 @@ final class DemoValidationLists
         }
     }
 
+    public static function isStarterExample(array $list): bool
+    {
+        return isset(self::STARTER_BINDINGS[$list['id'] ?? '']) && $list['revision'] === 1
+            && empty($list['resource']) && empty($list['syncedAt']);
+    }
+
     /** Recheck all form definitions and retained record usage before removing a list. */
     public static function deletionBlocker(string $id): ?string
     {
+        $example = self::isStarterExample(self::get($id) ?? []);
+        $starterField = $example ? self::STARTER_BINDINGS[$id] : null;
         $forms = array_merge([$_SESSION['application_demo']['schema'] ?? [], $_SESSION['recruitment_form'] ?? []], array_values($_SESSION['application_demo']['forms'] ?? []), array_values($_SESSION['recruitment_forms'] ?? []));
         foreach($_SESSION['additional_forms'] ?? [] as $moduleForms) { $forms=array_merge($forms,array_values($moduleForms)); }
-        foreach ($forms as $form) {
+        foreach ($forms as $index => $form) {
             foreach ($form['fields'] ?? [] as $field) {
-                if (($field['listId'] ?? '') === $id) { return 'This list is referenced by a form. Remove it from every form before deleting it.'; }
+                if (($field['listId'] ?? '') === $id && !($index === 0 && $field['id'] === $starterField)) {
+                    return 'This list is referenced by a form. Remove it from every form before deleting it.';
+                }
+            }
+            foreach (array_merge($form['fieldMapping']['rows'] ?? [], $form['fieldMapping']['constants'] ?? []) as $mapping) {
+                if (($mapping['referenceList'] ?? '') === $id) { return 'This list is referenced by a form mapping.'; }
             }
         }
-        if (self::usedCodes($id) !== []) { return 'This list has been used in saved applications or inquiries and cannot be deleted.'; }
+        $fixtureChoices = [];
+        $hasOrdinaryRecords = false;
         foreach (array_merge(array_values($_SESSION['application_demo']['records'] ?? []), array_values($_SESSION['recruitment_demo']['inquiries'] ?? [])) as $record) {
+            // Preserve untouched demo snapshots without counting them as use by a real record.
+            $fixture = $example && ($record['revision'] ?? 0) === 1
+                && in_array($record['id'] ?? '', ['APP-1001', 'APP-1002', 'APP-1003', 'APP-1004', 'APP-1005', 'INQ-1001', 'INQ-1002', 'INQ-1003'], true);
+            $hasOrdinaryRecords = $hasOrdinaryRecords || !$fixture;
             foreach ($record['schema']['fields'] ?? [] as $field) {
-                if (($field['listId'] ?? '') === $id) { return 'This list is retained in a saved record and cannot be deleted.'; }
+                if (($field['listId'] ?? '') !== $id) { continue; }
+                if (!$fixture || $field['id'] !== $starterField) { return 'This list is retained in a saved record and cannot be deleted.'; }
+                $value = $record['values'][$starterField] ?? '';
+                if (is_string($value) && $value !== '') { $fixtureChoices[] = strtolower($value); }
             }
+        }
+        $used = self::usedCodes($id);
+        if ($used !== [] && ($hasOrdinaryRecords || array_diff($used, $fixtureChoices) !== [])) {
+            return 'This list has been used in saved applications or inquiries and cannot be deleted.';
         }
         return null;
     }
@@ -88,6 +119,18 @@ final class DemoValidationLists
         if (!$list) { throw new \RuntimeException('Validation list not found.', 404); }
         if ($revision !== $list['revision']) { throw new \RuntimeException('This list changed. Reload before deleting it.', 409); }
         if ($reason = self::deletionBlocker($id)) { throw new ApplicationValidation([$reason]); }
+        if (self::isStarterExample($list) && !empty($_SESSION['application_demo']['schema']['fields'])) {
+            $schema = &$_SESSION['application_demo']['schema'];
+            foreach ($schema['fields'] as &$field) {
+                if (($field['listId'] ?? '') !== $id) { continue; }
+                $field['options'] = array_column(self::choicesForField($list, $field), 'label');
+                foreach (['listId', 'listRevision', 'listName', 'listDescription', 'listResource', 'choiceOrder', 'excludedChoices', 'optionDetails'] as $key) {
+                    unset($field[$key]);
+                }
+                $schema['revision']++;
+            }
+            unset($field);
+        }
         unset($_SESSION['validation_lists'][$id]);
     }
     /** Bounded list-maintenance pages; source rows stay on the server. */
@@ -375,7 +418,7 @@ final class DemoValidationLists
 
     public static function codeForLabel(string $id, string $label): string
     {
-        foreach (self::get($id)['items'] as $item) { if ($item['label'] === $label) { return $item['code']; } }
+        foreach (self::get($id)['items'] ?? [] as $item) { if ($item['label'] === $label) { return $item['code']; } }
         return $label;
     }
 

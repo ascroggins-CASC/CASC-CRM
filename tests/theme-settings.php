@@ -43,7 +43,36 @@ try {
     $expect(!isset(Theme::current()['favicon']) && Theme::current()['brand_icon']===$icon,'Independent icon reset failed');
     Theme::save(array_replace($input, ['site_name' => '', 'theme_revision' => Theme::revision()]));
     $expect(Theme::current()['name'] === '', 'The campus name could not be cleared');
-    echo "Theme checks passed: persistent settings, palette CSS, invalid inputs, stale saves, and replacement.\n";
+    $colors = \App\Modules\Theme\ThemeColors::PALETTES['navy'];
+    $colors['light']['accent'] = '#003366';
+    $colors['dark']['accent'] = '#8fd6ff';
+    $custom = array_replace($input, ['palette' => 'custom', 'custom_colors' => $colors, 'theme_revision' => Theme::revision()]);
+    Theme::save($custom);
+    $expect(Theme::current()['palette'] === 'custom', 'Custom palette selection did not persist');
+    $expect(str_contains(Theme::css(), '--accent: #003366;') && str_contains(Theme::css(), '--accent: #8fd6ff;'), 'Saved custom colors missing from CSS');
+    $custom['theme_revision'] = Theme::revision();
+    $unreadable = $custom;
+    $unreadable['custom_colors']['light']['accent'] = '#ffffff';
+    $reject(static fn () => Theme::save($unreadable));
+    $malformed = $custom;
+    $malformed['custom_colors']['dark']['accent'] = '#ffffff;' . '</style>';
+    $reject(static fn () => Theme::save($malformed));
+    Theme::save(array_replace($custom, ['palette' => 'ocean']));
+    $expect(Theme::current()['custom_colors']['light']['accent'] === '#003366', 'Switching palettes erased the custom colors');
+    $expect(!str_contains(Theme::css(), '--accent: #003366;'), 'Inactive custom palette changed the workspace');
+    $restored = array_replace($custom, ['theme_revision' => Theme::revision()]);
+    unset($restored['custom_colors']);
+    $restored['brand_colors'] = Theme::brandColors(Theme::current());
+    Theme::save($restored);
+    $expect(Theme::current()['custom_colors']['dark']['accent'] === '#8fd6ff', 'Unchanged brand controls replaced legacy colors');
+    $brand = ['accent' => '#ffffff', 'flare' => '#ff0066'];
+    Theme::save(array_replace($restored, ['brand_colors' => $brand, 'theme_revision' => Theme::revision()]));
+    $theme = Theme::current();
+    $expect($theme['brand_colors'] === $brand, 'Brand choices did not persist');
+    $expect($theme['custom_colors']['light']['accent'] !== $brand['accent'], 'Unreadable accent was not adjusted for light mode');
+    $expect($theme['custom_colors']['dark']['accent'] === $brand['accent'], 'Readable accent changed in dark mode');
+    $expect(\App\Modules\Theme\ThemeColors::problems($theme['custom_colors']) === [], 'Derived colors fail the contrast checks');
+    echo "Theme checks passed: two-color generation, legacy settings, preset and custom palette CSS, invalid inputs, stale saves, and replacement.\n";
 } finally {
     foreach (['/modules/Theme/ThemeSettings.php', '/modules/Theme/ThemeColors.php', '/storage/site-theme.json', '/storage/site-theme.lock'] as $file) { if (is_file($root . $file)) { unlink($root . $file); } }
     foreach (['/modules/Theme', '/modules', '/storage', ''] as $directory) { rmdir($root . $directory); }

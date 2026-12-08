@@ -16,7 +16,7 @@ $portalUrlPost = ($_POST['action'] ?? '') === 'save-applicant-portal-url';
 $googleConfigured = \App\Modules\Signin\GoogleApplicantSignin::configuration() !== null;
 $siteTheme = ThemeSettings::current();
 require_once dirname(__DIR__) . '/ApplicantRegistration.php';
-$previewColors = ThemeColors::derive(ThemeColors::PALETTES[$siteTheme['palette']]['light'], false);
+$previewColors = ThemeColors::derive(ThemeSettings::paletteColors($siteTheme)['light'], false);
 $isEditor = true;
 $screen = ($_POST['preview_screen'] ?? $_GET['screen'] ?? '') === 'register' ? 'register' : 'login';
 $layoutOptions = static function () use ($settings): void {
@@ -85,11 +85,6 @@ unset($_SESSION['applicant_signin_saved']);
                     <button class="btn" type="button" disabled aria-describedby="applicant-portal-address-help">Open portal</button>
                 <?php endif; ?>
                 <div class="applicant-preview-controls">
-                    <div class="applicant-registration-color-control applicant-background-controls" data-applicant-screen="register"<?= $screen !== 'register' ? ' hidden' : '' ?>>
-                        <label for="applicant-registration-color">Form color</label>
-                        <input type="color" id="applicant-registration-color" name="registration_background_color" aria-label="Create account background color" value="<?= e($settings['registration_background_color'] ?: $previewColors['surface']) ?>" data-default-color="<?= e($previewColors['surface']) ?>">
-                        <?php $renderBackgroundPercentage('registration_background_transparency'); ?>
-                    </div>
                     <label for="applicant-preview-layout" class="sr-only">Preview layout</label>
                     <select id="applicant-preview-layout" name="appearance" data-applicant-layout-picker><?php $layoutOptions(); ?></select>
                     <button type="button" class="btn" data-applicant-compact aria-pressed="false">Mobile preview</button>
@@ -219,9 +214,22 @@ unset($_SESSION['applicant_signin_saved']);
                 <p class="muted small">College name, palette, and browser icon come from <a href="<?= e(page_url('theme')) ?>">Theme settings</a>.</p>
             </div>
         </aside>
+        <div class="card applicant-inspector" data-applicant-screen="register"<?= $screen !== 'register' ? ' hidden' : '' ?>>
+            <fieldset class="applicant-registration-settings">
+                <legend>Create account form appearance</legend>
+                <div class="applicant-registration-controls">
+                    <div class="field">
+                        <label for="applicant-registration-color">Form background color</label>
+                        <input type="color" id="applicant-registration-color" name="registration_background_color" aria-label="Create account background color" value="<?= e($settings['registration_background_color'] ?: $previewColors['surface']) ?>" data-default-color="<?= e($previewColors['surface']) ?>">
+                    </div>
+                    <?php $renderBackgroundPercentage('registration_background_transparency'); ?>
+                </div>
+            </fieldset>
+        </div>
     </div>
     <div class="admin-actions applicant-save-actions" id="applicant-save">
         <button class="btn btn-primary" type="submit">Save</button>
+        <button class="btn" type="button" data-applicant-undo hidden disabled>Undo</button>
         <span data-applicant-save-feedback tabindex="-1" role="<?= $portalUrlPost || empty($applicationErrors) ? 'status' : 'alert' ?>"><?php
             if (!$portalUrlPost && !empty($applicationErrors)) {
                 echo e(implode(' ', $applicationErrors));

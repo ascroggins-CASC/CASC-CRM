@@ -1,4 +1,4 @@
-<?php $fullPageCover = $settings['appearance'] === 'panorama' && $settings['background'] !== ''; ?>
+<?php $fullPageCover = ($screen === 'register' || $settings['appearance'] === 'panorama') && $settings['background'] !== ''; ?>
 <!doctype html>
 <html lang="en" data-theme="light">
 <head>
