@@ -52,7 +52,8 @@
     var connectionControl = document.getElementById('api-connection');
     function importAvailable() {
         var selected = connectionControl && connectionControl.selectedOptions && connectionControl.selectedOptions[0];
-        return !selected || selected.dataset.sis !== 'banner';
+        return (!loadChoicesButton || loadChoicesButton.dataset.importAllowed !== 'false')
+            && !!selected && selected.dataset.sis !== 'banner';
     }
     if (connectionControl) { connectionControl.addEventListener('change', function () { changed(); render(); }); }
     function changed() { document.getElementById('list-save-state').textContent = 'Unsaved changes'; }
@@ -67,7 +68,14 @@
         if (paged) { source.disabled = true; pageInfo(); }
         if (loadChoicesButton) { loadChoicesButton.hidden = !api; loadChoicesButton.disabled = saving || !importAvailable(); }
         var connectionHelp = document.getElementById('api-connection-help');
-        if (connectionHelp) { connectionHelp.textContent = importAvailable() ? 'Imported lists keep their source connection.' : 'Banner resource previews are available. Imports are disabled until Banner-specific rules have been verified.'; }
+        if (connectionHelp) {
+            var selected = connectionControl && connectionControl.selectedOptions && connectionControl.selectedOptions[0];
+            connectionHelp.textContent = loadChoicesButton && loadChoicesButton.dataset.importAllowed === 'false'
+                ? 'An Administrator must load choices on this server.'
+                : !selected ? 'Add an Ethos TEST connection in API connections before loading choices.'
+                : selected.dataset.sis === 'banner' ? 'Banner supports resource previews. Loading choices requires a Colleague connection.'
+                : 'Imported lists keep their source connection.';
+        }
         document.getElementById('api-resource-field').hidden = !api;
         var connection = document.getElementById('api-connection');
         if(moduleScope) list.moduleScope=moduleScope.value;

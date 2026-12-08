@@ -31,7 +31,7 @@
 <div class="application-field"><label for="map-<?= e($mappingKey) ?>"><?= e($mappingLabel) ?></label><select id="map-<?= e($mappingKey) ?>"><option value="">Choose a field</option></select></div>
 <?php endforeach; ?>
 <div class="application-field"><label for="map-active-value">Value that means available</label><select id="map-active-value" aria-describedby="map-active-value-help"><option value="">Choose an availability field first</option></select><p class="muted small" id="map-active-value-help">Exact values from the preview. Saved values outside the sample are labeled.</p></div>
-</div><div class="admin-actions"><button type="submit" class="btn btn-primary" id="load-api-choices" value="load-list-choices" <?= $list['source'] !== 'api' ? 'hidden' : '' ?>>Save mapping &amp; load choices</button></div></section>
+</div><div class="admin-actions"><button type="submit" class="btn btn-primary" id="load-api-choices" value="load-list-choices" data-import-allowed="<?= $canImportEthos ? 'true' : 'false' ?>" <?= $canImportEthos ? '' : 'disabled' ?> <?= $list['source'] !== 'api' ? 'hidden' : '' ?>>Save mapping &amp; load choices</button></div></section>
 </details>
 </section>
 <div class="card list-settings list-choice-pager" id="list-choice-pager" hidden>

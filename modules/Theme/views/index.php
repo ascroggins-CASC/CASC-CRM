@@ -5,7 +5,7 @@ $theme = \App\Modules\Theme\ThemeSettings::current();
 $themeSaved = !empty($_SESSION['theme_saved']); unset($_SESSION['theme_saved']);
 ?>
 <div class="page-head"><div><h2><?= icon('palette') ?> Theme</h2><p class="muted intro">A consistent name and appearance across your campus workspace.</p></div><span class="preview-label">Admin only</span></div>
-<div class="notice">Try a palette, then save the theme to apply it across the workspace. Changes remain after you leave or reload.</div>
+
 <?php if ($themeSaved): ?><div class="notice" role="status">Theme saved.</div><?php endif; ?>
 <?php if (!empty($applicationErrors)): ?><div class="notice" role="alert"><?= e(implode(' ', $applicationErrors)) ?></div><?php endif; ?>
 <?php if ($themeReadOnly): ?><div class="notice">To save theme changes, open the CRM on this computer at <a href="http://127.0.0.1:8000/?page=theme">localhost</a>.</div><?php endif; ?>

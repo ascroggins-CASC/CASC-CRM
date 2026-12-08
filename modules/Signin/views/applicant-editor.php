@@ -1,9 +1,18 @@
 <?php
+use App\Modules\Email\SmtpSettings;
 use App\Modules\Signin\ApplicantPage;
 use App\Modules\Theme\ThemeColors;
 use App\Modules\Theme\ThemeSettings;
 
+require_once dirname(__DIR__, 2) . '/Email/SmtpSettings.php';
 $settings = ApplicantPage::current();
+$portalSettings = SmtpSettings::current();
+$savedPortalUrl = $portalSettings['values']['portal_url'] ?? '';
+$portalUrl = SmtpSettings::validPortalUrl($savedPortalUrl) ? $savedPortalUrl : '';
+$portalHref = $localPreview ? './applicant.php' : $portalUrl;
+$portalUrlSaved = !empty($_SESSION['applicant_portal_url_saved']);
+unset($_SESSION['applicant_portal_url_saved']);
+$portalUrlPost = ($_POST['action'] ?? '') === 'save-applicant-portal-url';
 $googleConfigured = \App\Modules\Signin\GoogleApplicantSignin::configuration() !== null;
 $siteTheme = ThemeSettings::current();
 require_once dirname(__DIR__) . '/ApplicantRegistration.php';
@@ -41,6 +50,23 @@ unset($_SESSION['applicant_signin_saved']);
     <?php endforeach; ?>
 }
 </style>
+<?php if (!$localPreview): ?>
+    <form method="post" class="applicant-portal-address" action="<?= e(page_url('signin') . '&tab=applicant#applicant-portal-url') ?>">
+        <input type="hidden" name="action" value="save-applicant-portal-url">
+        <input type="hidden" name="csrf" value="<?= e(\App\Core\DemoAccess::token()) ?>">
+        <input type="hidden" name="revision" value="<?= e($portalSettings['revision']) ?>">
+        <div class="field">
+            <label for="applicant-portal-url">Applicant portal URL</label>
+            <div class="applicant-portal-address-controls">
+                <input type="url" id="applicant-portal-url" name="portal_url" value="<?= e($portalUrl) ?>" maxlength="1000" placeholder="https://apply.example.edu/applicant.php" aria-describedby="applicant-portal-address-help">
+                <button class="btn" type="submit">Save URL</button>
+            </div>
+            <small class="muted" id="applicant-portal-address-help">Use the HTTPS address where your server publishes /applicant.php. Verification emails use the same URL.</small>
+            <?php if ($portalUrlSaved): ?><p class="muted small" role="status">Applicant portal URL saved.</p><?php endif; ?>
+            <?php if ($portalUrlPost && $applicationErrors !== []): ?><p class="application-errors" role="alert"><?= e(implode(' ', $applicationErrors)) ?></p><?php endif; ?>
+        </div>
+    </form>
+<?php endif; ?>
 <form method="post" enctype="multipart/form-data" id="applicant-editor">
     <input type="hidden" name="action" value="save-applicant-signin">
     <input type="hidden" name="csrf" value="<?= e(\App\Core\DemoAccess::token()) ?>">
@@ -53,7 +79,11 @@ unset($_SESSION['applicant_signin_saved']);
                     <label><input class="sr-only" type="radio" name="preview_screen" value="login"<?= $screen === 'login' ? ' checked' : '' ?>><span>Sign-in</span></label>
                     <label><input class="sr-only" type="radio" name="preview_screen" value="register"<?= $screen === 'register' ? ' checked' : '' ?>><span>Create account</span></label>
                 </fieldset>
-                <?php if ($localPreview): ?><a class="btn btn-primary" href="./applicant.php" target="_blank" rel="noopener">Open portal</a><?php endif; ?>
+                <?php if ($portalHref !== ''): ?>
+                    <a class="btn btn-primary" href="<?= e($portalHref) ?>" target="_blank" rel="noopener noreferrer">Open portal</a>
+                <?php else: ?>
+                    <button class="btn" type="button" disabled aria-describedby="applicant-portal-address-help">Open portal</button>
+                <?php endif; ?>
                 <div class="applicant-preview-controls">
                     <div class="applicant-registration-color-control applicant-background-controls" data-applicant-screen="register"<?= $screen !== 'register' ? ' hidden' : '' ?>>
                         <label for="applicant-registration-color">Form color</label>
@@ -192,8 +222,8 @@ unset($_SESSION['applicant_signin_saved']);
     </div>
     <div class="admin-actions applicant-save-actions" id="applicant-save">
         <button class="btn btn-primary" type="submit">Save</button>
-        <span data-applicant-save-feedback tabindex="-1" role="<?= empty($applicationErrors) ? 'status' : 'alert' ?>"><?php
-            if (!empty($applicationErrors)) {
+        <span data-applicant-save-feedback tabindex="-1" role="<?= $portalUrlPost || empty($applicationErrors) ? 'status' : 'alert' ?>"><?php
+            if (!$portalUrlPost && !empty($applicationErrors)) {
                 echo e(implode(' ', $applicationErrors));
             } elseif ($saved) {
                 echo 'Applicant sign-in settings saved.';

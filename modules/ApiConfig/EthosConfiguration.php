@@ -14,18 +14,27 @@ final class EthosConfiguration
     {
         if (!preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $id)) { throw new \RuntimeException('Invalid API connection.'); }
     }
-    private static function path(string $connection = self::DEFAULT_CONNECTION): string
+    private static function privateDirectory(): string
+    {
+        return dirname(SampleData::path()) . '/ethos-connections';
+    }
+
+    private static function path(string $connection = self::DEFAULT_CONNECTION, bool $write = false): string
     {
         self::validateId($connection);
+        $path = self::privateDirectory() . '/' . $connection . '.json';
+        if ($write || is_file($path)) { return $path; }
         return dirname(__DIR__, 2) . ($connection === self::DEFAULT_CONNECTION ? '/config/ethos.local.json' : '/config/api-connections/' . $connection . '.json');
     }
     public static function exists(string $connection): bool { return $connection === self::DEFAULT_CONNECTION || is_file(self::path($connection)); }
     public static function connections(): array
     {
         $ids = SampleData::includesExamples() || is_file(self::path()) ? [self::DEFAULT_CONNECTION] : [];
-        foreach (glob(dirname(__DIR__, 2) . '/config/api-connections/*.json') ?: [] as $path) { $id = basename($path, '.json'); if (preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $id) && $id !== self::DEFAULT_CONNECTION) { $ids[] = $id; } }
+        $files = glob(dirname(__DIR__, 2) . '/config/api-connections/*.json') ?: [];
+        $files = array_merge($files, glob(self::privateDirectory() . '/*.json') ?: []);
+        foreach ($files as $path) { $id = basename($path, '.json'); if (preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $id) && $id !== self::DEFAULT_CONNECTION) { $ids[] = $id; } }
         $connections = [];
-        foreach (array_slice($ids, 0, 20) as $id) { $settings = self::display($id); $connections[$id] = ['id' => $id, 'name' => $settings['connection_name'], 'provider' => $settings['provider'], 'sis' => $settings['sis'], 'configured' => $settings['keyConfigured']]; }
+        foreach (array_slice(array_unique($ids), 0, 20) as $id) { $settings = self::display($id); $connections[$id] = ['id' => $id, 'name' => $settings['connection_name'], 'provider' => $settings['provider'], 'sis' => $settings['sis'], 'configured' => $settings['keyConfigured']]; }
         return $connections;
     }
 
@@ -62,7 +71,7 @@ final class EthosConfiguration
         $provider = $input['provider'] ?? $old['provider'] ?? 'ethos';
         $sis = $input['sis'] ?? $old['sis'] ?? 'colleague';
         if ($name === '' || strlen($name) > 120 || $provider !== 'ethos' || !in_array($sis, ['colleague', 'banner'], true)) { throw new \RuntimeException('Choose a name, supported connector, and SIS profile.'); }
-        if ($connection !== self::DEFAULT_CONNECTION && !self::exists($connection) && count(self::connections()) >= 20) { throw new \RuntimeException('This local workspace supports up to 20 API connections.'); }
+
         $versions = [];
         foreach (['academic-periods', 'academic-programs'] as $resource) {
             $version = $input[$resource] ?? $old['versions'][$resource] ?? ($resource === 'academic-periods' ? '16' : '15');
@@ -70,52 +79,68 @@ final class EthosConfiguration
             $versions[$resource] = $version;
         }
         $settings = ['connection_name' => $name, 'provider' => $provider, 'sis' => $sis, 'environment' => $environment, 'region' => 'US', 'base_url' => 'https://integrate.elluciancloud.com', 'api_key' => $key, 'versions' => $versions];
-        $directory = dirname(self::path($connection));
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) { throw new \RuntimeException('Private configuration directory could not be created.'); }
-        $temp = tempnam($directory, 'ethos-');
-        if ($temp === false) { throw new \RuntimeException('Private configuration could not be saved.'); }
+        $path = self::path($connection, true);
+        $directory = dirname($path);
+        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) { throw new \RuntimeException('Private configuration directory could not be created.'); }
+        $lock = @fopen($directory . '/connections.lock', 'c');
+        if ($lock === false) { throw new \RuntimeException('Private configuration could not be saved.'); }
+        $temp = false;
         try {
-            if (file_put_contents($temp, json_encode($settings, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n", LOCK_EX) === false || !rename($temp, self::path($connection))) { throw new \RuntimeException('Private configuration could not be saved.'); }
-        } finally { if (is_file($temp)) { unlink($temp); } }
+            if (!flock($lock, LOCK_EX)) { throw new \RuntimeException('Private configuration could not be locked.'); }
+            if (!hash_equals(self::revision($connection), $input['config_revision'])) {
+                throw new \RuntimeException('Configuration changed in another tab. Reload before saving.', 409);
+            }
+            if ($connection !== self::DEFAULT_CONNECTION && !self::exists($connection) && count(self::connections()) >= 20) {
+                throw new \RuntimeException('This workspace supports up to 20 API connections.');
+            }
+            $temp = @tempnam($directory, 'ethos-');
+            if ($temp === false || dirname($temp) !== realpath($directory)
+                || @file_put_contents($temp, json_encode($settings, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n") === false
+                || !@rename($temp, $path)) { throw new \RuntimeException('Private configuration could not be saved.'); }
+        } finally {
+            if ($temp !== false && is_file($temp)) { unlink($temp); }
+            fclose($lock);
+        }
     }
 
-    /** Fixed local script and allowlisted actions; credentials never enter command arguments. */
+    /** Run allowlisted operations against the fixed U.S. Ethos endpoint. */
     public static function run(string $action, string $resource = '', string $version = '', string $connection = self::DEFAULT_CONNECTION): array
     {
-        if (!in_array($action, ['test', 'refresh', 'resources', 'preview', 'fetch'], true) || PHP_OS_FAMILY !== 'Windows' || !function_exists('proc_open')) { throw new \RuntimeException('The native PowerShell connection is unavailable on this host.'); }
+        if (!in_array($action, ['test', 'refresh', 'resources', 'preview', 'fetch'], true)) { throw new \RuntimeException('Choose a supported Ethos action.'); }
         if (in_array($action, ['preview', 'fetch'], true) && !preg_match('/^[a-z][a-z0-9-]{0,119}$/D', $resource)) { throw new \RuntimeException('Choose a valid resource.'); }
         self::validateId($connection);
         if (!self::exists($connection)) { throw new \RuntimeException('API connection not found.'); }
-        $root = dirname(__DIR__, 2);
-        $command = ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $root . '/scripts/ethos-admin.ps1', '-Action', $action];
-        if (in_array($action, ['preview', 'fetch'], true)) { $command = array_merge($command, ['-Resource', $resource]); }
-        if ($connection !== self::DEFAULT_CONNECTION) { $command = array_merge($command, ['-ConnectionId', $connection]); }
-        $process = proc_open($command, [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, $root, null, ['bypass_shell' => true]);
-        if (!is_resource($process)) { throw new \RuntimeException('PowerShell could not start.'); }
-        fclose($pipes[0]);
-        stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
-        $institutionFetch = $action === 'fetch' && $resource === 'educational-institutions';
-        $outputLimit = $institutionFetch ? 32000000 : 10000000;
-        $output = ''; $deadline = microtime(true) + ($institutionFetch ? 900 : (in_array($action, ['refresh', 'fetch'], true) ? 300 : 100));
-        do {
-            $output .= stream_get_contents($pipes[1]);
-            stream_get_contents($pipes[2]); // Never display raw process errors or traces.
-            $status = proc_get_status($process);
-            if (!$status['running']) { break; }
-            if (microtime(true) > $deadline || strlen($output) > $outputLimit) {
-                proc_terminate($process); fclose($pipes[1]); fclose($pipes[2]); proc_close($process);
-                throw new \RuntimeException('The API check timed out. Check connectivity and try again.');
+        require_once __DIR__ . '/EthosHttpClient.php';
+        $settings = self::settings($connection);
+        $label = $settings['environment'] ?? '';
+        if (!is_string($label) || !preg_match('/\bTEST\b/i', $label) || preg_match('/\bPROD(?:UCTION)?\b/i', $label)) {
+            throw new \RuntimeException('Configure a TEST connection before accessing Ethos.');
+        }
+        $key = is_string($settings['api_key'] ?? null) ? $settings['api_key'] : '';
+        return $action === 'refresh' ? self::refreshSnapshot($connection, $key) : EthosHttpClient::run($action, $resource, $key);
+    }
+
+    private static function refreshSnapshot(string $connection, #[\SensitiveParameter] string $key): array
+    {
+        $resources = [];
+        foreach (['academic-periods', 'academic-programs'] as $resource) {
+            $result = EthosHttpClient::run('fetch', $resource, $key);
+            if (!$result['success']) { return $result; }
+            $resources[$resource] = $result['data'];
+        }
+        $directory = dirname(SampleData::path());
+        $temp = @tempnam($directory, 'ethos-reference-');
+        try {
+            $data = ['format' => 1, 'connection' => $connection, 'fetchedAt' => gmdate('c'), 'resources' => $resources];
+            $json = json_encode($data, JSON_THROW_ON_ERROR);
+            if ($temp === false || dirname($temp) !== realpath($directory) || strlen($json) > 15000000
+                || @file_put_contents($temp, $json) !== strlen($json)
+                || !@rename($temp, $directory . '/ethos-reference.json')) {
+                throw new \RuntimeException('The complete Ethos snapshot could not be saved. The previous snapshot was kept.');
             }
-            usleep(50000);
-        } while (true);
-        $output .= stream_get_contents($pipes[1]);
-        fclose($pipes[1]); fclose($pipes[2]); proc_close($process);
-        if (strlen($output) > $outputLimit) { throw new \RuntimeException('The complete API response exceeds the reference size limit. Nothing was imported.'); }
-        $result = json_decode(trim($output), true);
-        if (!is_array($result) || !is_bool($result['success'] ?? null) || !is_string($result['message'] ?? null)) { throw new \RuntimeException('The API check could not complete. Verify PowerShell and the private configuration on this host.'); }
-        $key = self::settings($connection)['api_key'] ?? '';
-        $result['message'] = substr($result['message'], 0, 2000);
-        if (is_string($key) && $key !== '') { $result['message'] = str_replace($key, '[hidden]', $result['message']); }
-        return $result;
+        } finally {
+            if ($temp !== false && is_file($temp)) { unlink($temp); }
+        }
+        return ['success' => true, 'message' => 'Reference snapshot refreshed. Open Validation lists to load choices.'];
     }
 }

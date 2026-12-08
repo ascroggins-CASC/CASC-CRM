@@ -18,7 +18,7 @@ final class ApplicantEmailVerification
         $settings = SmtpSettings::current()['values'];
         $transport = SmtpSettings::campusTransport();
         $portalUrl = ($settings['portal_url'] ?? '') ?: ($transport['portal_url'] ?? '');
-        if ($portalUrl === '') { return null; }
+        if ($portalUrl === '' || (!empty($transport['requires_smtp']) && empty($settings['host']))) { return null; }
         if (!SmtpSettings::validPortalUrl($portalUrl)) {
             throw new RuntimeException('Applicant verification mail is not configured correctly.', 503);
         }

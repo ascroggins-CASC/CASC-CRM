@@ -20,7 +20,7 @@ function Get-Content {
     if ($LiteralPath -notlike '*ethos.local.json') { throw 'Unexpected configuration read' }
     $global:crmEthosDiagnosticMockConfig | ConvertTo-Json -Depth 5
 }
-function Test-Path { param([string]$LiteralPath, [string]$PathType) return $true }
+function Test-Path { param([string]$LiteralPath, [string]$PathType) return ($LiteralPath -notlike '*ethos-connections*') }
 function Invoke-WebRequest {
     param([string]$Uri,[string]$Method,[switch]$UseBasicParsing,[hashtable]$Headers,[int]$TimeoutSec,[int]$MaximumRedirection)
     if ($Uri -notlike 'https://integrate.elluciancloud.com/*' -or $MaximumRedirection -ne 0) { throw 'Unexpected HTTP destination or redirects' }

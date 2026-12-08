@@ -104,11 +104,10 @@
             </div>
         </header>
         <main class="content" id="main-content" tabindex="-1">
-            <?php if (!$localPreview): ?><div class="notice" role="note">LAN workspace: authorized staff can test connections and preview API resources. Credential saves and reference imports currently require the host computer.</div><?php endif; ?>
-            <?php if ($signedInUser): ?><div class="demo-banner"><span><strong>Local CRM</strong> Staff accounts, form definitions, and validation lists are saved on this computer and shared across logins. Application and inquiry records currently use private sessions; shared record storage is not connected yet.</span></div><?php else: ?>
+            <?php if ($localPreview && !$signedInUser): ?>
             <div class="demo-banner"><span><strong>Demo</strong> <?= in_array($page, ['theme', 'api-config'], true) ? 'Local TEST workspace. Settings on this page are saved privately on this computer.' : ($recruitmentPage ? 'Fictional prospects and inquiries save in this demo session. Public intake, accounts, and email are not connected.' : ($applicationPage ? 'Forms and applications save in this demo session. Colleague reference lists can be imported separately.' : 'Fictional records · Nov 6, 2026 · Task completion and check-in reset when you reload.')) ?></span></div>
             <?php endif; ?>
-            <?php if ($isAdmin && isset($adminPages[$page]) && !in_array($page, ['api-config', 'theme', 'users'], true)): ?><noscript><p class="notice">Enable JavaScript to try the admin form previews. Configuration is not saved in this demo.</p></noscript><?php endif; ?>
+            <?php if ($isAdmin && isset($adminPages[$page]) && !in_array($page, ['api-config', 'theme', 'users'], true)): ?><noscript><p class="notice">Enable JavaScript to use the admin previews.</p></noscript><?php endif; ?>
             <?php if ($page === 'forbidden'): ?>
                 <div class="empty-state"><h1>Access denied</h1><p class="muted">This section is not available for your current role.</p><a href="<?= e(page_url('work')) ?>">Choose a workspace</a></div>
             <?php elseif ($page === 'not-found'): ?>

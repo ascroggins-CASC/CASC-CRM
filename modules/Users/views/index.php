@@ -11,7 +11,7 @@ if ($userErrors !== [] && ($_POST['action'] ?? '') === 'save-user') {
 ?>
 <?php if ($showUserEditor): ?><a class="back-link" href="<?= e(page_url('users')) ?>">&larr; Users</a><?php endif; ?>
 <div class="page-head"><div><p class="eyebrow">ADMINISTRATION</p><h1><?= $showUserEditor ? ($editingUser ? 'Edit user' : 'Create user') : 'Users' ?></h1><p class="muted intro">Manage staff details, roles and availability.</p></div><?php if (!$showUserEditor): ?><a class="btn btn-primary" href="<?= e(page_url('users') . '&mode=new') ?>"><?= icon('plus') ?> Create user</a><?php endif; ?></div>
-<div class="notice"><?= DemoUsers::real() ? 'Staff accounts and password hashes are saved privately on this computer. Invitations and email password recovery are not connected.' : 'User changes save in this demo session. Sign-in, password management and invitations are not connected yet.' ?></div>
+<?php if (!DemoUsers::real() && $localPreview): ?><div class="notice">User changes save in this demo session.</div><?php endif; ?>
 <?php if ($userSuccess !== ''): ?><div class="application-success" role="status"><?= e($userSuccess) ?></div><?php endif; ?>
 <?php if ($userErrors !== []): ?><div class="application-errors" role="alert"><?= e(implode(' ', $userErrors)) ?></div><?php endif; ?>
 <?php if ($showUserEditor): ?>

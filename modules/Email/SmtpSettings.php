@@ -54,6 +54,16 @@ final class SmtpSettings
         });
     }
 
+    public static function savePortalUrl(mixed $uri, mixed $revision): void
+    {
+        $uri = is_string($uri) ? trim($uri) : null;
+        if ($uri === null || strlen($uri) > 1000 || ($uri !== '' && !self::validPortalUrl($uri))) {
+            throw new RuntimeException('Enter the HTTPS applicant portal address ending in /applicant.php.', 422);
+        }
+        (new PrivateSettingsFile('smtp-settings'))->save($revision,
+            static fn (array $saved): array => array_replace($saved, ['portal_url' => $uri]));
+    }
+
     public static function validPortalUrl(mixed $uri): bool
     {
         $parts = is_string($uri) && filter_var($uri, FILTER_VALIDATE_URL) ? parse_url($uri) : false;
@@ -64,7 +74,7 @@ final class SmtpSettings
     public static function campusTransport(): array
     {
         $path = dirname(__DIR__, 2) . '/config/applicant-mail.local.php';
-        if (!is_file($path)) { return ['send' => self::sendViaSmtp(...)]; }
+        if (!is_file($path)) { return ['send' => self::sendViaSmtp(...), 'requires_smtp' => true]; }
         try {
             $transport = require $path;
         } catch (\Throwable) {

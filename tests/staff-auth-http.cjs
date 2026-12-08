@@ -8,8 +8,21 @@ const {spawn,execFileSync} = require('node:child_process');
 const root=path.resolve(__dirname,'..');
 const php=path.join(process.env.TEMP,'crm-php-runtime','php','php.exe');
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'crm-staff-http-'));
-const env={...process.env,CRM_STAFF_STORE:path.join(directory,'staff-users.json')};
+const env={...process.env,CRM_STAFF_STORE:path.join(directory,'staff-users.json'),CRM_THEME_STORE:path.join(directory,'site-theme.json')};
 const lanIp=process.env.CRM_TEST_LAN_IP || '';
+const httpsStaff=process.env.CRM_TEST_HTTPS_STAFF === '1';
+assert.ok(!lanIp || !httpsStaff, 'Use either the HTTPS staff fixture or the LAN fixture');
+const router=path.join(directory,'staff-router.php');
+if (httpsStaff) {
+    env.CRM_TEST_ROOT=root;
+    fs.writeFileSync(router, "<?php\n"
+        + "define('App\\\\Core\\\\PHP_SAPI', 'fpm-fcgi');\n"
+        + "$_SERVER['HTTPS'] = 'on'; $_SERVER['CRM_STAFF_SITE'] = '1';\n"
+        + "$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);\n"
+        + "$file = $path === '/' ? 'index.php' : basename($path);\n"
+        + "if (!in_array($file, ['index.php', 'login.php', 'logout.php'], true)) { http_response_code(404); exit; }\n"
+        + "require getenv('CRM_TEST_ROOT') . '/public/' . $file;\n");
+}
 if(lanIp){assert.ok(net.isIPv4(lanIp));env.CRM_LAN_PREVIEW_IP=lanIp;env.CRM_LAN_PREVIEW_SUBNET=lanIp+'/32';}
 const password='Synthetic test passphrase 2026!';
 let server,base;
@@ -38,7 +51,7 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
     execFileSync(php,[path.join(__dirname,'auth-fixture.php')],{env,stdio:'pipe'});
     execFileSync(php,[path.join(root,'scripts','initialize-workspace-configuration.php')],{env,stdio:'pipe'});
     const port=await availablePort();const bind=lanIp||'127.0.0.1';base='http://'+bind+':'+port;
-    server=spawn(php,['-S',bind+':'+port,'-t','public'],{cwd:root,env,windowsHide:true,stdio:'ignore'});
+    server=spawn(php,['-S',bind+':'+port,'-t','public',...(httpsStaff?[router]:[])],{cwd:root,env,windowsHide:true,stdio:'ignore'});
     let ready=false;
     for(let i=0;i<50;i++){try{await (await fetch(base+'/login.php')).arrayBuffer();ready=true;break;}catch{await new Promise(resolve=>setTimeout(resolve,50));}}
     assert.ok(ready,'Isolated auth server did not start');
@@ -72,6 +85,34 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
     assert.equal((await admin.request('/?page=validation-list-edit',{action:'api-preview',resource:'../persons',csrf:await admin.csrf()})).status,422,'Authorized preview was blocked before input validation');
     if(lanIp){
         for(const action of ['save-api','refresh-api'])assert.equal((await admin.request('/?page=api-config',{action,csrf:await admin.csrf()})).status,403,'LAN credential/import restrictions changed');
+    }
+    if(httpsStaff){
+        assert.doesNotMatch(apiEditor.body,/value="save-api"[^>]*disabled/,'HTTPS Administrator cannot save a connection');
+        const route='/?page=api-config&connection=new';
+        const save={action:'save-api', csrf:await admin.csrf(), config_revision:'stale'};
+        assert.equal((await admin.request(route,{...save,csrf:'invalid'})).status,403);
+        assert.equal((await admin.request(route,save)).status,409,'HTTPS Administrator could not reach credential revision validation');
+        assert.equal((await admin.request('/?page=validation-list-edit',{action:'load-list-choices',csrf:await admin.csrf(),revision:'0',list:JSON.stringify({source:'local'})})).status,422,'HTTPS Administrator could not reach import validation');
+        const users = await admin.request('/?page=users');
+        assert.doesNotMatch(users.body, /LAN workspace|Local CRM|Staff accounts and password hashes/);
+        const portalRoute = '/?page=signin&tab=applicant';
+        const editor = await admin.request(portalRoute);
+        assert.match(editor.body, /id="applicant-portal-url"/);
+        assert.match(editor.body, /disabled[^>]*>Open portal<\/button>/);
+        const portalForm = editor.body.match(/<form[^>]*class="applicant-portal-address"[\s\S]*?<\/form>/)[0];
+        const url = 'https://apply.example.test/applicant.php';
+        const address = {action:'save-applicant-portal-url', csrf:field(portalForm,'csrf'), revision:field(portalForm,'revision'), portal_url:url};
+        assert.equal((await admin.request(portalRoute,{...address,csrf:'invalid'})).status,403);
+        const invalidUrl = await admin.request(portalRoute,{...address,portal_url:'http://apply.example.test/applicant.php'});
+        assert.equal(invalidUrl.status,422);
+        assert.match(invalidUrl.body,/Enter the HTTPS applicant portal address/);
+        assert.equal((await admin.request(portalRoute,address)).status,303);
+        const updatedPortal = await admin.request(portalRoute+'&screen=register');
+        assert.match(updatedPortal.body, /href="https:\/\/apply\.example\.test\/applicant\.php"[^>]*>Open portal<\/a>/);
+        assert.match(updatedPortal.body, /Applicant portal URL saved/);
+        assert.equal((await admin.request(portalRoute,address)).status,409);
+        const mail = await admin.request('/?page=email');
+        assert.match(mail.body, /name="portal_url"[^>]*value="https:\/\/apply\.example\.test\/applicant\.php"/);
     }
     assert.equal((await admin.request('/?page=work',{action:'demo-role',role:'admissions',csrf:await admin.csrf()})).status,303);
     for(const route of ['users','api-config','email','theme','signin','migrations'])assert.equal((await admin.request('/?page='+route)).status,200,'Admin lost global page while viewing department: '+route);
@@ -124,6 +165,11 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
         for(const allowed of pages)assert.equal((await member.request('/?page='+allowed)).status,200,role+' '+allowed);
         assert.equal((await member.request('/?page=users')).status,403);
         assert.equal((await member.request('/?page=api-config',{action:'test-api',csrf:await member.csrf()})).status,403,'Department role can run global connection tests');
+        if(httpsStaff && role==='admissions_admin'){
+            assert.equal((await member.request('/?page=api-config&connection=new',{action:'save-api',csrf:await member.csrf(),config_revision:'new'})).status,403);
+            assert.equal((await member.request('/?page=validation-list-edit',{action:'load-list-choices',csrf:await member.csrf(),revision:'0',list:'{}'})).status,403);
+            assert.equal((await member.request('/?page=signin&tab=applicant',{action:'save-applicant-portal-url',csrf:await member.csrf(),revision:'new',portal_url:'https://apply.example.test/applicant.php'})).status,403);
+        }
         const csrf=await member.csrf();
         assert.equal((await member.request('/?page=work',{action:'demo-role',role:'admin',csrf})).status,403);
         assert.equal((await member.request('/?page=users',{action:'save-user',csrf})).status,403);
@@ -168,7 +214,7 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
     assert.equal((await admin.request('/logout.php',{csrf})).status,303);assert.equal((await admin.request('/?page=work')).status,303);
     assert.equal((await admin.request('/storage/staff-users.json')).body.includes('argon2id'),false);
     const stopping=new Promise(resolve=>server.once('exit',resolve));server.kill();await stopping;
-    server=spawn(php,['-S',bind+':'+port,'-t','public'],{cwd:root,env,windowsHide:true,stdio:'ignore'});
+    server=spawn(php,['-S',bind+':'+port,'-t','public',...(httpsStaff?[router]:[])],{cwd:root,env,windowsHide:true,stdio:'ignore'});
     ready=false;for(let i=0;i<50;i++){try{await (await fetch(base+'/login.php')).arrayBuffer();ready=true;break;}catch{await new Promise(resolve=>setTimeout(resolve,50));}}
     assert.ok(ready);assert.equal((await new Browser().login('admin')).status,303,'Password did not persist after a server restart');
     execFileSync(php,[path.join(root,'scripts','clear-sample-data.php')],{cwd:root,env,stdio:'pipe'});

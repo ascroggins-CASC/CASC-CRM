@@ -43,7 +43,11 @@ If installation stops, correct the reported problem and retry from the wizard us
 
 Sign in and open **CRM Configuration** to set branding and modules or configure mail. Add staff users under **Users**, build your campus forms in **Form Editor**, and create or import choices in **Validation lists**.
 
+On Linux or Windows, sign in as an Administrator over HTTPS. In **CRM Configuration → API connections**, add a connection with the actual U.S. Ethos **TEST** application key, save it, and select **Test connection**. In **Validation lists**, choose **API**, select the Colleague connection and resource, then map the code and display label and select **Save mapping & load choices**. The server needs outbound HTTPS access to the Ethos U.S. endpoint and PHP HTTPS streams (OpenSSL and allow_url_fopen). If a large directory import outlasts Nginx’s FastCGI timeout, increase that timeout before retrying. The connection key’s tenant is set by Ethos. For diagnostics from either operating system, run php scripts/ethos.php test, php scripts/ethos.php resources, or php scripts/ethos.php refresh. Add the saved connection ID after the command when using a named connection.
+
 For a verified applicant-account pilot, configure the separate [HTTPS applicant host](config/nginx-applicant.conf.example) during server configuration and enable `CRM_APPLICANT_FPM` in its PHP pool and the staff pool. Then choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Keep the applicant test host restricted to your test networks. Use fictional records while testing.
+
+After the applicant host is configured, enter its full HTTPS address ending in /applicant.php under **CRM Configuration → Applicant sign-in → Applicant portal URL**. **Open portal** uses that address. Applicant verification emails use it as well.
 
 The current pilot supports named staff logins, shared configuration, event plans, and optional verified applicant accounts. Admissions and scholarship submissions, public recruitment intake, and password recovery are outside the pilot.
 

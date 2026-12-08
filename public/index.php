@@ -71,6 +71,8 @@ $workspaceModule = WorkspaceAccess::department($role);
 $roleLabel = WorkspaceAccess::ROLES[$role ?? ''] ?? 'No access';
 $localPreview = DemoAccess::isLocalPreview();
 $canReadApi = $localPreview || \App\Core\StaffAuth::user() !== null;
+$canManageEthos = $isAdmin && ($localPreview || ($canReadApi && \App\Core\StaffAuth::isFpmRequest()));
+$canImportEthos = $localPreview || $canManageEthos;
 $adminPages = ['crm-config'=>['CRM Configuration','CrmConfiguration'], 'users' => ['Users', 'Users'], 'theme' => ['Theme', 'Theme'], 'email' => ['Email', 'Email'], 'signin' => ['Sign-in', 'Signin'], 'migrations' => ['Migrations', 'Migrate'], 'api-config' => ['API connections', 'ApiConfig']];
 $canView = static fn (string $page): bool => $page === 'prospect-link-preview' && \App\Core\SampleData::disabled() ? false : (in_array($page, ['password', 'profile'], true) ? \App\Core\StaffAuth::user() !== null
     : ((WorkspaceAccess::allows($role, $page) || ($isAdmin && isset($adminPages[$page])))
@@ -240,7 +242,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $imapRequest = $page === 'email' && in_array($_POST['action'] ?? '', ['save-imap', 'test-imap'], true);
     $googleSettingsRequest = $page === 'signin' && in_array($_GET['tab'] ?? '', ['', 'google'], true)
         && ($_POST['action'] ?? '') === 'save-applicant-google';
-    if ($smtpRequest || $imapRequest || $googleSettingsRequest) {
+    $portalUrlRequest = $page === 'signin' && ($_GET['tab'] ?? '') === 'applicant'
+        && ($_POST['action'] ?? '') === 'save-applicant-portal-url';
+    if ($smtpRequest || $imapRequest || $googleSettingsRequest || $portalUrlRequest) {
         $staff = \App\Core\StaffAuth::user();
         $testSmtp = ($_POST['action'] ?? '') === 'test-smtp';
         $testImap = ($_POST['action'] ?? '') === 'test-imap';
@@ -273,6 +277,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 header('Location: ' . page_url('email'), true, 303); exit;
             }
             require_once dirname(__DIR__) . '/modules/Email/SmtpSettings.php';
+            if ($portalUrlRequest) {
+                \App\Modules\Email\SmtpSettings::savePortalUrl($_POST['portal_url'] ?? null, $_POST['revision'] ?? null);
+                $_SESSION['applicant_portal_url_saved'] = true;
+                header('Location: ' . page_url('signin') . '&tab=applicant#applicant-portal-url', true, 303); exit;
+            }
             if ($testSmtp) {
                 $smtp = \App\Modules\Email\SmtpSettings::current();
                 $revision = $_POST['revision'] ?? null;
@@ -351,10 +360,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     $deleteFormRequest = in_array($page, ['application-forms', 'recruitment-forms','scholarship-forms','employment-forms'], true) && ($_POST['action'] ?? '') === 'delete-form';
     $deleteListRequest = $page === 'validation-lists' && ($_POST['action'] ?? '') === 'delete-list';
     $listStatusRequest = $page === 'validation-lists' && ($_POST['action'] ?? '') === 'set-list-status';
-    $listRequest = (($_POST['action'] ?? '') === 'save-list' || ($localPreview && ($_POST['action'] ?? '') === 'load-list-choices')) && $page === 'validation-list-edit';
-    $importRequest = $localPreview && ($_POST['action'] ?? '') === 'import-reference' && $page === 'validation-list-edit';
+    $listRequest = (($_POST['action'] ?? '') === 'save-list' || ($canImportEthos && ($_POST['action'] ?? '') === 'load-list-choices')) && $page === 'validation-list-edit';
+    $importRequest = $canImportEthos && ($_POST['action'] ?? '') === 'import-reference' && $page === 'validation-list-edit';
     $apiRequest = $page === 'api-config' && $isAdmin && (($canReadApi && ($_POST['action'] ?? '') === 'test-api')
-        || ($localPreview && in_array($_POST['action'] ?? '', ['save-api', 'refresh-api'], true)));
+        || ($canManageEthos && ($_POST['action'] ?? '') === 'save-api')
+        || ($localPreview && ($_POST['action'] ?? '') === 'refresh-api'));
     $applicantSigninRequest = $page === 'signin' && ($_GET['tab'] ?? '') === 'applicant' && $isAdmin
         && ($localPreview || \App\Core\StaffAuth::user() !== null) && ($_POST['action'] ?? '') === 'save-applicant-signin';
     $themeRequest = $page === 'theme' && $isAdmin && ($localPreview || \App\Core\StaffAuth::user() !== null) && ($_POST['action'] ?? '') === 'save-theme';

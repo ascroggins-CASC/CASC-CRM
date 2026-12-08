@@ -18,7 +18,7 @@ try {
 <?php if ($showConnectionEditor): ?><a class="back-link" href="<?= e(page_url('api-config')) ?>">&larr; API connections</a><?php endif; ?>
 <div class="page-head"><div><h2><?= icon('api-config') ?> <?= $showConnectionEditor ? ($isNewConnection ? 'Add connection' : 'Edit connection') : 'API connections' ?></h2><p class="muted intro">Manage integrations and choose the student information system each connection serves.</p></div><?php if (!$showConnectionEditor): ?><a class="btn btn-primary" href="<?= e(page_url('api-config') . '&connection=new') ?>"><?= icon('plus') ?> Add connection</a><?php endif; ?></div>
 <?php if (!empty($apiResult)): ?><div class="<?= $apiResult['success'] ? 'application-success' : 'application-errors' ?> notice" role="status"><?= e($apiResult['message']) ?></div><?php endif; ?>
-<?php if (!$localPreview): ?><div class="notice">Connection settings are visible here. Signed-in Administrators can test connections here. Saving credentials and importing reference data currently require opening the CRM on the host at <a href="http://127.0.0.1:8000/?page=api-config">localhost</a>.</div><?php endif; ?>
+<?php if (!$canManageEthos): ?><div class="notice">Open the CRM over HTTPS as an Administrator to save connection settings.</div><?php endif; ?>
 <?php if (!$showConnectionEditor): ?>
 <section class="card admin-form-card"><h2>Connections</h2><div class="table-wrap"><table class="table"><thead><tr><th scope="col">Connection</th><th scope="col">Connector</th><th scope="col">SIS profile</th><th scope="col">Credentials</th><th scope="col">Actions</th></tr></thead><tbody>
 <?php foreach ($connections as $connection): ?><tr><td><?= e($connection['name']) ?></td><td>Ellucian Ethos</td><td><?= $connection['sis'] === 'banner' ? 'Banner - setup / previews' : 'Colleague' ?></td><td><?= $connection['configured'] ? 'Key configured' : 'Key needed' ?></td><td><a class="btn" href="<?= e(page_url('api-config') . '&connection=' . rawurlencode($connection['id'])) ?>" aria-label="Edit <?= e($connection['name']) ?>">Edit connection</a></td></tr><?php endforeach; ?>
@@ -42,7 +42,7 @@ try {
 <details class="api-mapping-help"><summary>Legacy diagnostic versions</summary><p class="muted small">Used by the standalone connection diagnostic; resource previews and imports use the API default version.</p><div class="admin-fields">
 <?php foreach (['academic-periods' => 'Academic periods version', 'academic-programs' => 'Academic programs version'] as $resource => $label): ?><div class="field"><label for="<?= e($resource) ?>"><?= e($label) ?></label><input id="<?= e($resource) ?>" name="<?= e($resource) ?>" maxlength="20" value="<?= e($settings['versions'][$resource] ?? '') ?>"></div><?php endforeach; ?>
 </div></details>
-<div class="admin-actions"><button class="btn btn-primary" name="action" value="save-api" type="submit" <?= !$localPreview ? 'disabled' : '' ?>>Save connection</button><a class="btn" href="<?= e(page_url('api-config')) ?>">Cancel</a></div>
+<div class="admin-actions"><button class="btn btn-primary" name="action" value="save-api" type="submit" <?= !$canManageEthos ? 'disabled' : '' ?>>Save connection</button><a class="btn" href="<?= e(page_url('api-config')) ?>">Cancel</a></div>
 </form>
 <?php if (!$isNewConnection): ?>
 <section class="card admin-form-card"><h2>Test connection</h2><p class="muted">Check authentication and resource discovery using this connection's saved settings. Save changes before testing.</p>

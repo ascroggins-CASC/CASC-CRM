@@ -5,8 +5,11 @@ $ErrorActionPreference = 'Stop'
 $configPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'config\ethos.local.json'
 if ($ConnectionId -notmatch '^[a-z][a-z0-9_-]{0,63}$') { throw 'Invalid API connection.' }
 if ($ConnectionId -ne 'ethos-default') { $configPath = Join-Path (Split-Path -Parent $PSScriptRoot) ("config\api-connections\$ConnectionId.json") }
+$storage = if ($env:CRM_STAFF_STORE) { Split-Path -Parent $env:CRM_STAFF_STORE } else { Join-Path (Split-Path -Parent $PSScriptRoot) 'storage' }
+$privatePath = Join-Path $storage "ethos-connections/$ConnectionId.json"
+if (Test-Path -LiteralPath $privatePath -PathType Leaf) { $configPath = $privatePath }
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
-    throw 'Create config\ethos.local.json from config\ethos.example.json first.'
+    throw 'Save the TEST connection in CoCampus or provide its private configuration file first.'
 }
 try { $settings = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json }
 catch { throw 'The Ethos configuration could not be read. Check its JSON syntax locally.' }

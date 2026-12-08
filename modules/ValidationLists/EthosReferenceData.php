@@ -3,8 +3,9 @@ declare(strict_types=1);
 
 namespace App\Modules\ValidationLists;
 require_once __DIR__ . '/ReferenceMapping.php';
+require_once dirname(__DIR__, 2) . '/src/Core/SampleData.php';
 
-/** Private, reference-only snapshot produced by the native PowerShell connection. */
+/** Private snapshot and choice mapping for reference data. */
 final class EthosReferenceData
 {
     public const INSTITUTION_LIMIT = 50000;
@@ -21,9 +22,9 @@ final class EthosReferenceData
 
     public static function read(): array
     {
-        $path = dirname(__DIR__, 2) . '/storage/ethos-reference.json';
+        $path = dirname(\App\Core\SampleData::path()) . '/ethos-reference.json';
         if (!is_file($path) || filesize($path) > 15000000) {
-            throw new \RuntimeException('Fetch the Colleague reference data with the PowerShell export command first.');
+            throw new \RuntimeException('Fetch the Colleague reference data with php scripts/ethos.php refresh first.');
         }
         try { $snapshot = json_decode((string) file_get_contents($path), true, 24, JSON_THROW_ON_ERROR); }
         catch (\JsonException) { throw new \RuntimeException('The reference snapshot is unreadable. Run the export again.'); }
