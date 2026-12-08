@@ -25,7 +25,10 @@
     var bootstrap = bootstrapNode ? JSON.parse(bootstrapNode.textContent) : null;
     var liveEnabled = !bootstrap || bootstrap.liveEnabled !== false;
     reload.disabled = !liveEnabled;
-    var usingConfiguredResources = false;
+    var savedResource = bootstrap ? bootstrap.previewResource : saved.resource;
+    function currentSavedResource() {
+        return savedResource && (!bootstrap || !connection || connection.value === bootstrap.savedConnection) ? savedResource : '';
+    }
     function syncCatalogLock() {
         var locked = source.value === 'api' && !!saved.syncedAt;
         loadCatalogButton.disabled = locked || !liveEnabled || !!catalogRequest;
@@ -40,15 +43,10 @@
         if (resourceSearch) { resourceSearch.disabled = loading || source.value !== 'api' || resource.disabled || !resources; }
         if (loading) { searchStatus.textContent = 'Loading API resources...'; }
     }
-    function useConfiguredResources(previous) {
-        if (!bootstrap) return;
-        var connectionId = connection ? connection.value : 'ethos-default';
-        resources = bootstrap.connections[connectionId] || [];
-        usingConfiguredResources = true;
-        renderResourceOptions(resources, previous);
-        if (resourceSearch) resourceSearch.disabled = source.value !== 'api' || resource.disabled;
-        searchStatus.textContent = liveEnabled ? 'Resource list not loaded. Select Load API resources to view it.' : 'Resource list not loaded. Live discovery is unavailable.';
-        renderMappings();
+    function showUnloadedCatalog() {
+        renderResourceOptions([], currentSavedResource());
+        catalogLoading(false);
+        searchStatus.textContent = liveEnabled ? 'Select Load API resources to fetch the catalog.' : 'Live API discovery is unavailable in this session.';
         syncCatalogLock();
     }
     async function request(action, fields) {
@@ -56,7 +54,10 @@
         data.set('action', action); data.set('csrf', form.dataset.csrf);
         data.set('connection', connection ? connection.value : 'ethos-default');
         Object.keys(fields || {}).forEach(function (key) { data.set(key, fields[key]); });
-        var response = await fetch(form.dataset.saveUrl, {method: 'POST', body: data, credentials: 'same-origin'});
+        var response = await fetch(form.dataset.saveUrl, {method: 'POST', body: data, credentials: 'same-origin', headers: {Accept: 'application/json'}});
+        if (response.status === 401 || response.status === 403 || response.redirected) {
+            throw new Error('Your session could not load API data. Reload the page and sign in again if prompted.');
+        }
         var result;
         try { result = await response.json(); } catch (error) { throw new Error('The request could not finish. Check your connection and reload if your session changed.'); }
         if (!response.ok) { throw new Error(result.error || 'The resource could not be loaded.'); }
@@ -65,25 +66,18 @@
     function option(select, value, label) {
         var node = document.createElement('option'); node.value = value; node.textContent = label; select.appendChild(node);
     }
-    function selected() { return (resources || []).find(function (entry) { return entry.name === resource.value; }); }
+    function selected() { return resource.value === currentSavedResource() || (resources || []).some(function (entry) { return entry.name === resource.value; }); }
     function renderResourceOptions(matches, previous) {
-        resource.replaceChildren(); option(resource, '', matches.length ? 'Choose an API resource' : 'No matching resources');
+        resource.replaceChildren(); option(resource, '', resources && !matches.length ? 'No matching resources' : 'Choose an API resource');
         matches.forEach(function (entry) { option(resource, entry.name, entry.label || entry.name); });
-        if (previous && (resources || []).some(function (entry) { return entry.name === previous; })) {
-            if (!matches.some(function (entry) { return entry.name === previous; })) { option(resource, previous, previous + ' (current selection)'); }
+        if (previous && (previous === currentSavedResource() || (resources || []).some(function (entry) { return entry.name === previous; }))) {
+            if (!matches.some(function (entry) { return entry.name === previous; })) { option(resource, previous, previous + (previous === currentSavedResource() ? ' (saved resource)' : ' (current selection)')); }
             resource.value = previous;
         } else { resource.value = ''; }
     }
     async function filterResources() {
         if (syncCatalogLock()) { return; }
         if (!resourceSearch || !resources || resourceSearch.disabled) { return; }
-        if (usingConfiguredResources) {
-            var needle = resourceSearch.value.trim().replace(/^[*%]+|[*%]+$/g, '').toLowerCase();
-            var matches = resources.filter(function (entry) { return entry.name.toLowerCase().includes(needle) || (entry.label || '').toLowerCase().includes(needle); });
-            renderResourceOptions(matches, resource.value);
-            searchStatus.textContent = matches.length + ' of ' + resources.length + ' saved resources match. Full resource list not loaded.';
-            return;
-        }
         var ticket = ++searchSequence, epoch = connectionEpoch;
         searchStatus.textContent = 'Filtering resources…';
         try {
@@ -244,10 +238,10 @@
         if (panel.hidden) { sequence++; reload.disabled = !liveEnabled; return; }
         if (resources && !force) { return; }
         if (catalogRequest) { return catalogRequest; }
-        status.textContent = 'Loading available Ethos resources…'; loadCatalogButton.disabled = true;
-        var previous = resource.value || (connectionEpoch === 0 ? saved.resource : '');
+        loadCatalogButton.disabled = true;
+        var previous = resource.value || currentSavedResource();
         var epoch = connectionEpoch;
-        if (!liveEnabled) { useConfiguredResources(previous); status.textContent = 'Configured resources are shown. Live API operations require localhost on the host computer.'; loadCatalogButton.disabled = true; return; }
+        if (!liveEnabled) { showUnloadedCatalog(); return; }
         clearTimeout(searchTimer); searchSequence++;
         catalogLoading(true);
         catalogRequest = (async function () {
@@ -255,7 +249,6 @@
                 var result = await request('api-resources', {refresh: force ? '1' : '0'});
                 if (epoch !== connectionEpoch) { return; }
                 resources = result.resources;
-                usingConfiguredResources = false;
                 renderResourceOptions(resources, previous);
                 catalogLoading(false);
                 if (resourceSearch) {
@@ -265,7 +258,9 @@
                 }
                 renderMappings();
                 if (source.value === 'api' && !saved.id && !saved.paged) { await preview(); }
-            } catch (error) { if (epoch === connectionEpoch) { searchStatus.textContent = error.message; useConfiguredResources(previous); status.textContent = error.message + ' Configured resources remain available. Use Reload resource list to retry.'; } }
+            } catch (error) {
+                if (epoch === connectionEpoch) { searchStatus.textContent = error.message + ' Select Load API resources to retry.'; }
+            }
             finally { if (epoch === connectionEpoch) { catalogLoading(false); catalogRequest = null; syncCatalogLock(); } }
         })();
         return catalogRequest;
@@ -281,7 +276,7 @@
         if (resourceSearch) { clearTimeout(searchTimer); searchSequence++; resourceSearch.value = ''; searchStatus.textContent = ''; }
         resource.replaceChildren(); option(resource, '', 'Choose an API resource'); resource.value = '';
         lastPreview = null; tableBox.replaceChildren(); renderMappings(); document.getElementById('list-save-state').textContent = 'Unsaved changes';
-        if (saved.id || saved.paged) { useConfiguredResources(''); } else { load(true); }
+        if (saved.id || saved.paged) { showUnloadedCatalog(); } else { load(true); }
     }); }
     loadCatalogButton.addEventListener('click', function () { load(true); });
     reload.addEventListener('click', function () {
@@ -289,8 +284,8 @@
         preview(true);
     });
     if (saved.id || saved.paged) {
-        panel.hidden = source.value !== 'api'; useConfiguredResources(resource.value || saved.resource);
-        searchStatus.textContent = liveEnabled ? 'Resource list not loaded. Select Load API resources to view it.' : 'Resource list not loaded. Live discovery is unavailable.';
+        panel.hidden = source.value !== 'api';
+        showUnloadedCatalog();
         status.textContent = 'Load an API sample to inspect the available fields.';
         renderMappings();
         if (bootstrap?.preview && resource.value === bootstrap.previewResource) {

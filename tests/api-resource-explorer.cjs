@@ -14,6 +14,7 @@ elements['validation-list-data'].textContent = JSON.stringify({mapping:{code:'/c
 const calls = [];
 let slowResolve = null, slow = false, withDescription = false;
 let emptyPreview = false;
+let catalogFailure = false;
 let catalogResolve = null, slowCatalog = true;
 let searchCallback;
 class Data { constructor() { this.values = {}; } set(key,value) { this.values[key] = value; } }
@@ -22,6 +23,7 @@ const context = {document: {getElementById:id=>elements[id],createElement:tag=>n
         const fields = options.body.values; calls.push(fields);
         assert.equal(fields.csrf,'synthetic-csrf');
         if(fields.action === 'api-resources') {
+            if (catalogFailure) return {ok:false,json:async()=>({error:'Synthetic catalog unavailable.'})};
             const all=[{name:'student-types',versions:['7']},{name:'academic-periods',versions:['16']}];
             const query=String(fields.search||'').toLowerCase().replace(/^[*%]+|[*%]+$/g,'');
             const matches=all.filter(entry=>entry.name.includes(query));
@@ -113,20 +115,20 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
     elements['api-connection'].value='api_other';elements['api-connection'].listeners.change();await tick();await tick();
     assert.equal(calls.at(-1).connection,'api_other','Connection switch used the wrong source');
     assert.equal(elements['api-resource'].value,'','Connection switch retained another source resource');
-    // A LAN/offline catalog keeps configured resources visible and searchable without network calls.
+    // A saved resource is visible before discovery without adding other resources.
     elements['api-resource-bootstrap']=node();
-    elements['api-resource-bootstrap'].textContent=JSON.stringify({liveEnabled:false,connections:{'ethos-default':[{name:'academic-periods'},{name:'academic-programs'},{name:'sites',label:'Locations (sites)'},{name:'admission-populations'},{name:'residency-types'},{name:'admission-application-influences'}],api_other:[{name:'academic-periods'}]}});
-    elements['validation-list-data'].textContent=JSON.stringify({resource:'sites',mapping:{code:'/code',label:'/title',description:'',active:'',activeValue:''}});
+    elements['api-resource-bootstrap'].textContent=JSON.stringify({liveEnabled:false,savedConnection:'ethos-default',previewResource:'sites'});
+    elements['validation-list-data'].textContent=JSON.stringify({id:'saved_sites',resource:'sites',mapping:{code:'/code',label:'/title'}});
     elements['list-source'].value='api';elements['api-connection'].value='ethos-default';elements['api-resource'].value='sites';elements['api-resource-search'].value='';
     const beforeFallback=calls.length;
     vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../public/static/js/api-resource-explorer.js'),'utf8'),context);
     await tick();assert.equal(calls.length,beforeFallback);
-    assert.equal(elements['api-resource'].children.length,7);assert.equal(elements['api-resource'].value,'sites');
-    elements['api-resource-search'].value='residency';elements['api-resource-search'].listeners.input();await searchCallback();
-    assert.deepEqual(elements['api-resource'].children.filter(option=>option.value).map(option=>option.value),['residency-types','sites']);
+    assert.deepEqual(elements['api-resource'].children.map(option=>option.value),['','sites']);
+    assert.equal(elements['api-resource-search'].disabled,true);
     elements['api-connection'].value='api_other';elements['api-connection'].listeners.change();await tick();
-    assert.equal(elements['api-resource'].value,'');assert.equal(elements['api-resource'].children.length,2);assert.equal(calls.length,beforeFallback);
-    slow=false;elements['api-resource-bootstrap'].textContent=JSON.stringify({liveEnabled:true,connections:{'ethos-default':[{name:'student-types'}]}});
+    assert.deepEqual(elements['api-resource'].children.map(option=>option.value),['']);
+    assert.equal(calls.length,beforeFallback);
+    slow=false;elements['api-resource-bootstrap'].textContent=JSON.stringify({liveEnabled:true,savedConnection:'ethos-default',previewResource:'student-types'});
     elements['validation-list-data'].textContent=JSON.stringify({paged:true,resource:'student-types',mapping:{code:'/code',label:'/title'}});
     elements['api-connection'].value='ethos-default';elements['api-resource'].value='student-types';elements['api-resource-search'].value='';
     const beforePaged=calls.length;
@@ -135,8 +137,13 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
     elements['reload-api-resources'].listeners.click();await tick();await tick();
     assert.equal(calls.length,beforePaged+1,'Selected-resource refresh made extra requests');
     assert.equal(calls.at(-1).action,'api-preview');assert.equal(calls.at(-1).refresh,'1');
-    elements['load-api-resources'].listeners.click();await tick();await tick();
+    catalogFailure=true;elements['load-api-resources'].listeners.click();await tick();await tick();
+    assert.match(elements['api-resource-search-status'].textContent,/Synthetic catalog unavailable/,'The discovery failure was hidden');
+    assert.equal(elements['load-api-resources'].disabled,false,'The failed catalog cannot be retried');
+    assert.deepEqual(elements['api-resource'].children.map(option=>option.value),['','student-types']);
+    catalogFailure=false;elements['load-api-resources'].listeners.click();await tick();await tick();
     assert.equal(calls.at(-1).action,'api-resources','Explicit catalog button did not discover resources');
+    assert.match(elements['api-resource-search-status'].textContent,/2 resources available/);
     elements['validation-list-data'].textContent=JSON.stringify({id:'saved_small',resource:'student-types',mapping:{code:'/code',label:'/title'}});
     const beforeSmall=calls.length;
     vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../public/static/js/api-resource-explorer.js'),'utf8'),context);
@@ -156,5 +163,5 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
     assert.equal(elements['api-column-summary'].textContent,'');
     emptyPreview=false;elements['reload-api-resources'].listeners.click();await tick();await tick();
     assert.equal(elements['api-preview-table'].children[0].tag,'table','A populated refresh did not replace the empty message');
-    console.log('API explorer UI passed: lazy discovery, mapping, safe previews, stale responses, configured-resource fallback/search, large-list deferral and connection isolation.');
+    console.log('API explorer UI passed: lazy discovery, mapping, safe previews, stale responses, discovery errors and saved-resource preservation, large-list deferral and connection isolation.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

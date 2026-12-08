@@ -76,14 +76,17 @@ async function saveList(id, list) { return request('?page=validation-list-edit' 
             }
             if (page === 'validation-list-edit' && allowed.includes(selected)) {
                 assert.match(response.body, /<select id="api-resource">/);
-                assert.match(response.body, /value="academic-periods"/);
-                assert.match(response.body, /value="academic-programs"/);
+                assert.doesNotMatch(response.body, /value="academic-periods"/);
+                assert.doesNotMatch(response.body, /value="academic-programs"/);
                 assert.match(response.body, /id="api-preview-panel"/);
                 assert.doesNotMatch(response.body, /id="api-preview-version"/);
                 assert.match(response.body, /id="map-code"/);
                 assert.match(response.body, /id="map-label"/);
                 assert.match(response.body, /id="api-connection"/);
-                const terms=json((await request('?page=validation-list-edit&id=terms')).body,'validation-list-data');
+                const termsEditor = (await request('?page=validation-list-edit&id=terms')).body;
+                assert.match(termsEditor, /value="academic-periods" selected/);
+                assert.doesNotMatch(termsEditor, /value="academic-programs"/);
+                const terms=json(termsEditor,'validation-list-data');
                 const pageFields={action:'list-choice-page',csrf:await token(),revision:String(terms.revision),page:'1',query:''};
                 const choicePage=await request('?page=validation-list-edit&id=terms',pageFields);
                 assert.equal(choicePage.status,200);assert.ok(JSON.parse(choicePage.body).items.length<=50);

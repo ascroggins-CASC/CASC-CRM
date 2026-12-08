@@ -5,6 +5,8 @@ namespace App\Modules\ApiConfig;
 
 use RuntimeException;
 
+require_once __DIR__ . '/EthosResourceCatalog.php';
+
 /** Read-only Ethos transport for hosts without Windows PowerShell. */
 final class EthosHttpClient
 {
@@ -57,9 +59,13 @@ final class EthosHttpClient
             if ($action === 'test' || $action === 'resources') {
                 $reply = $read('/admin/available-resources');
                 $catalog = self::decode($reply['body']);
+                $resources = EthosResourceCatalog::normalize($catalog);
+                if ($resources === []) {
+                    throw new RuntimeException('Ethos returned no available resources for this connection. Check the TEST application’s resource access.');
+                }
                 return $action === 'test'
                     ? ['success' => true, 'message' => 'Connection successful. Authentication and resource discovery passed.']
-                    : ['success' => true, 'message' => 'Ethos resource discovery completed.', 'data' => $catalog];
+                    : ['success' => true, 'message' => 'Ethos resource discovery completed.', 'data' => $catalog, 'resources' => $resources];
             }
             if ($action === 'fetch' || $resource === 'academic-periods') {
                 return self::complete($read, $resource, $action === 'preview');

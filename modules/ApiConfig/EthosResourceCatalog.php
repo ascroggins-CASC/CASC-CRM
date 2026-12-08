@@ -27,7 +27,13 @@ final class EthosResourceCatalog
                 if (is_array($child)) { $walk($child, (array_is_list($node) && $resourceContext) || in_array($key, ['resources', 'resourceSubscriptions', 'ownerOverrides'], true), $depth + 1); }
             }
         };
-        $walk($data);
+        if (array_is_list($data)) {
+            foreach ($data as $entry) {
+                $walk($entry, is_array($entry) && array_keys($entry) === ['name']);
+            }
+        } else {
+            $walk($data);
+        }
         ksort($found); $result = [];
         foreach ($found as $name => $versions) {
             $versions = array_map('strval', array_keys($versions)); usort($versions, static fn ($a, $b) => version_compare($b, $a));

@@ -130,7 +130,7 @@
 .api-mapping-disclosure > .admin-fields { margin-top: 12px; }
 #api-field-mapping > .api-mapping-disclosure { margin-top: 14px; }
 .api-sample { border-top: 1px solid var(--border); }
-.api-sample > summary { padding: 12px 24px; }
+#api-sample > summary { padding: 12px 24px; list-style-position: inside; }
 .api-preview-scroll th { position: sticky; top: 0; background: var(--accent-soft); color: var(--accent); z-index: 1; }
 .api-preview-scroll td { min-width: 120px; max-width: 360px; white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; font-size: .8rem; }
 #validation-list-form > .card + .card { margin-top: 28px; }

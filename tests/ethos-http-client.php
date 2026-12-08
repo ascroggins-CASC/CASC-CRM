@@ -20,6 +20,14 @@ $discovery = static function (string $method, string $path, string $credential) 
 $assert(EthosHttpClient::run('test', '', $key, $discovery)['success'], 'Connection test failed');
 $assert(EthosHttpClient::run('resources', '', $key, $discovery)['data'][0]['name'] === 'academic-periods', 'Discovery response was not preserved');
 
+$assert(EthosHttpClient::run('resources', '', $key, $discovery)['resources'][0]['name'] === 'academic-periods',
+    'Flat discovery response was not recognized');
+foreach (['test', 'resources'] as $action) {
+    $emptyCatalog = EthosHttpClient::run($action, '', $key,
+        static fn (string $method): array => $method === 'POST' ? $auth() : $reply(200, '[]'));
+    $assert(!$emptyCatalog['success'] && str_contains($emptyCatalog['message'], 'no available resources'), 'Empty resource catalog reported success');
+}
+
 $requests = [];
 $paged = static function (string $method, string $path) use ($auth, $reply, &$requests): array {
     $requests[] = "$method $path";

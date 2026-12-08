@@ -19,7 +19,7 @@ final class EthosConnector implements ApiConnector
     public function run(string $action, string $resource = ''): array
     {
         $result = EthosConfiguration::run($action, $resource, '', $this->id);
-        if ($action === 'resources' && $result['success']) { $result['resources'] = EthosResourceCatalog::normalize($result['data'] ?? []); unset($result['data']); }
+        if ($action === 'resources' && $result['success']) { unset($result['data']); }
         return $result;
     }
 }
