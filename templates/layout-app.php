@@ -21,7 +21,8 @@
     <link rel="icon" href="<?= e($siteTheme['favicon'] ?? 'static/favicon.svg') ?>">
     <link rel="stylesheet" href="static/css/app.css">
     <?php $validationAssetVersion = '20261208-1'; ?>
-    <link rel="stylesheet" href="static/css/crm.css<?= $page === 'validation-list-edit' ? '?v=' . $validationAssetVersion : '' ?>">
+    <?php $useVersionedCrmStyles = $page === 'validation-list-edit' || ($page === 'signin' && ($_GET['tab'] ?? '') === 'applicant'); ?>
+    <link rel="stylesheet" href="static/css/crm.css<?= $useVersionedCrmStyles ? '?v=' . filemtime(dirname(__DIR__) . '/public/static/css/crm.css') : '' ?>">
     <style id="saved-site-theme"><?= \App\Modules\Theme\ThemeSettings::css() ?></style>
     <?php if ($page === 'api-config'): ?><link rel="stylesheet" href="static/css/applications.css"><?php endif; ?>
     <script src="static/js/app.js" defer></script>

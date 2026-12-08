@@ -98,6 +98,8 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
         const portalRoute = '/?page=signin&tab=applicant';
         const editor = await admin.request(portalRoute);
         assert.match(editor.body, /id="applicant-portal-url"/);
+        assert.match(editor.body, /static\/css\/crm\.css\?v=\d+/);
+        assert.match(editor.body, /Save URL enables Open portal/);
         assert.match(editor.body, /disabled[^>]*>Open portal<\/button>/);
         const portalForm = editor.body.match(/<form[^>]*class="applicant-portal-address"[\s\S]*?<\/form>/)[0];
         const url = 'https://apply.example.test/applicant.php';
@@ -106,6 +108,8 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
         const invalidUrl = await admin.request(portalRoute,{...address,portal_url:'http://apply.example.test/applicant.php'});
         assert.equal(invalidUrl.status,422);
         assert.match(invalidUrl.body,/Enter the HTTPS applicant portal address/);
+        assert.match(invalidUrl.body, /id="applicant-portal-url"[^>]*value="http:\/\/apply\.example\.test\/applicant\.php"[^>]*aria-invalid="true"/);
+        assert.match(invalidUrl.body, /disabled[^>]*>Open portal<\/button>/);
         assert.equal((await admin.request(portalRoute,address)).status,303);
         const updatedPortal = await admin.request(portalRoute+'&screen=register');
         assert.match(updatedPortal.body, /href="https:\/\/apply\.example\.test\/applicant\.php"[^>]*>Open portal<\/a>/);

@@ -12,7 +12,9 @@ $portalUrl = SmtpSettings::validPortalUrl($savedPortalUrl) ? $savedPortalUrl : '
 $portalHref = $localPreview ? './applicant.php' : $portalUrl;
 $portalUrlSaved = !empty($_SESSION['applicant_portal_url_saved']);
 unset($_SESSION['applicant_portal_url_saved']);
-$portalUrlPost = ($_POST['action'] ?? '') === 'save-applicant-portal-url';
+$portalUrlErrors = ($_POST['action'] ?? '') === 'save-applicant-portal-url' ? $applicationErrors : [];
+$portalUrlInput = $portalUrlErrors !== [] && is_string($_POST['portal_url'] ?? null)
+    ? substr($_POST['portal_url'], 0, 1000) : $portalUrl;
 $googleConfigured = \App\Modules\Signin\GoogleApplicantSignin::configuration() !== null;
 $siteTheme = ThemeSettings::current();
 require_once dirname(__DIR__) . '/ApplicantRegistration.php';
@@ -58,12 +60,14 @@ unset($_SESSION['applicant_signin_saved']);
         <div class="field">
             <label for="applicant-portal-url">Applicant portal URL</label>
             <div class="applicant-portal-address-controls">
-                <input type="url" id="applicant-portal-url" name="portal_url" value="<?= e($portalUrl) ?>" maxlength="1000" placeholder="https://apply.example.edu/applicant.php" aria-describedby="applicant-portal-address-help">
+                <input type="url" id="applicant-portal-url" name="portal_url" value="<?= e($portalUrlInput) ?>"
+                       maxlength="1000" autocomplete="url" spellcheck="false" placeholder="https://apply.example.edu/applicant.php"
+                       aria-describedby="applicant-portal-address-help<?= $portalUrlErrors !== [] ? ' applicant-portal-address-error' : '' ?>"<?= $portalUrlErrors !== [] ? ' aria-invalid="true"' : '' ?>>
                 <button class="btn" type="submit">Save URL</button>
             </div>
-            <small class="muted" id="applicant-portal-address-help">Use the HTTPS address where your server publishes /applicant.php. Verification emails use the same URL.</small>
+            <small class="muted" id="applicant-portal-address-help">Enter the full HTTPS address ending in <code>/applicant.php</code>. Save URL enables Open portal and sets the address used in applicant verification emails.</small>
             <?php if ($portalUrlSaved): ?><p class="muted small" role="status">Applicant portal URL saved.</p><?php endif; ?>
-            <?php if ($portalUrlPost && $applicationErrors !== []): ?><p class="application-errors" role="alert"><?= e(implode(' ', $applicationErrors)) ?></p><?php endif; ?>
+            <?php if ($portalUrlErrors !== []): ?><p class="application-errors" id="applicant-portal-address-error" role="alert"><?= e(implode(' ', $portalUrlErrors)) ?></p><?php endif; ?>
         </div>
     </form>
 <?php endif; ?>
