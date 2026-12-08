@@ -257,10 +257,10 @@ Open a mapped API list in Validation lists and click **Refresh from Colleague**.
 
 Terms include term/subterm records with endOn on or after the current UTC calendar date, including ongoing and future terms; academic-year grouping records are excluded. Programs require status active. Missing, retired, or ended choices cannot be offered on new forms. Previously imported unavailable choices are retained for history and review. Date eligibility is rechecked when resolving choices; program status reflects the last fetched/imported snapshot. A linked list still requires at least one eligible visible choice, so an import leaving none is rejected without partial changes. Refresh periodically to pick up upstream status changes; no scheduler is configured.
 
-The same fetch is available from PowerShell:
+The PHP reference export works on Windows and Linux. The standalone Colleague TEST write and identity tools still use Windows PowerShell.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\test-ethos.ps1" -ExportReferenceData
+```sh
+php scripts/ethos.php refresh
 ```
 
 Checks: php tests/api-configuration.php, php tests/ethos-reference.php, powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/ethos-export.ps1, the diagnostic mock suite, existing validation/application suites, and node tests/module-admin-http.cjs. The API configuration tests isolate settings and scripts in a temporary root and never change the real key or call campus services.
@@ -456,7 +456,7 @@ The resource selector initially includes resources already configured for the se
 
 All six mappings are explicit `/code`, `/title`, and optional `/description`, with source `/id` retained separately. These properties were verified in the supplied Colleague EEDM catalog (periods 16.1.0, programs 15.2.0, sites/populations 6.0.0, residency 7.0.0, influences 1.0.0); runtime fetches still use the provider's default representation. Terms retain date/category eligibility and ascending start-date order; programs require active status; other lists order alphabetically. Optional availability mapping is left unset where the catalog does not define a status field.
 
-Run the wrapper in the user's own Windows PowerShell session if the agent's process reports `SEC_E_NO_CREDENTIALS`. `-ConfigureOnly` saves definitions without network calls. Repeated configuration is idempotent, reuses existing matching list IDs/mappings and preserves local lists; ambiguous same-connection resources stop for review. Discovery checks access before importing. Each complete bounded resource import uses existing GUID, source-ownership, visibility/help, historical snapshot, schema invalidation and global conflict protections; failures preserve the prior shared list. CLI output contains counts and redacted errors only. No Colleague records are created or updated. Initial configuration alone does not constitute a successful live import. Check: `php tests/admissions-reference-setup.php`.
+Run the PHP command from the repository root. The --configure-only option saves definitions without network calls. Repeated configuration is idempotent, reuses existing matching list IDs/mappings and preserves local lists; ambiguous same-connection resources stop for review. Discovery checks access before importing. Each complete bounded resource import uses existing GUID, source-ownership, visibility/help, historical snapshot, schema invalidation and global conflict protections; failures preserve the prior shared list. CLI output contains counts and redacted errors only. No Colleague records are created or updated. Initial configuration alone does not constitute a successful live import. Check: `php tests/admissions-reference-setup.php`.
 
 If the browser connection test reports that Windows TLS credentials are unavailable, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\restart-lan-preview.ps1` in the user's own Windows session. It validates the tracked LAN PHP process path and start time before stopping it, then starts a replacement background LAN server from the caller's session. Other PHP processes are left alone. `-WhatIf` validates the tracked process and reports the action without restarting. This preserves the LAN address, staff accounts, shared lists/forms and private configuration. Relaunching again from the agent's restricted process does not resolve its TLS credential limitation.
 

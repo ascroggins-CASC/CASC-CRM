@@ -12,8 +12,6 @@ $global:crmEthosDiagnosticCalls = [System.Collections.Generic.List[string]]::new
 $global:crmEthosDiagnosticFailure = $null
 $global:crmEthosDiscoveryFails = $false
 $global:crmEthosPeriodsFails = $false
-$global:crmEthosExplorerMockMode = $false
-$global:crmEthosFetchFail = $false
 $global:crmEthosTransportFailure = $null
 function Get-Content {
     param([string]$LiteralPath, [switch]$Raw)
@@ -41,29 +39,6 @@ function Invoke-WebRequest {
         return [PSCustomObject]@{StatusCode=200;Content='mock.header.signature';Headers=@{}}
     }
     if ($Method -ne 'GET' -or $Headers.Authorization -ne 'Bearer mock.header.signature') { throw 'Unexpected record write or token' }
-    if ($global:crmEthosExplorerMockMode) {
-        if ($Uri -like '*/admin/available-resources') {
-            return @{StatusCode=200;Content='[{"name":"Colleague API Test","resources":[{"name":"student-types","versions":["v7"]}]}]';Headers=@{}}
-        }
-        if ($Uri -like '*/api/academic-periods?limit=100&offset=*') {
-            $range = if ($Uri -like '*offset=100') { @(101) } else { @(1..100) }
-            # Newest date is in the first page, not at the end of API order.
-            $rows = @($range | ForEach-Object { @{id="TERM-$_";startOn=([DateTime]'2100-01-01').AddDays(-$_).ToString('s')+'Z'} })
-            return @{StatusCode=200;Content=ConvertTo-Json -InputObject $rows -Compress;Headers=@{'X-Total-Count'='101'}}
-        }
-        if ($Uri -like '*/api/student-types?limit=100&offset=*') {
-            if ($Headers.Accept -ne 'application/json') { throw 'Import did not use default version' }
-            $second = $Uri -like '*offset=100'
-            if ($second -and $global:crmEthosFetchFail) { throw 'SYNTHETIC_PAGE_FAILURE' }
-            $range = if ($second) { @(101) } else { @(1..100) }
-            $rows = @($range | ForEach-Object { @{id="MOCK-$_";classification=@{value="CODE$_"};name="Label $_"} })
-            return @{StatusCode=200;Content=ConvertTo-Json -InputObject $rows -Compress -Depth 6;Headers=@{'X-Total-Count'='101'}}
-        }
-        if ($Uri -notin @('https://integrate.elluciancloud.com/api/student-types?limit=20&offset=0','https://integrate.elluciancloud.com/api/student-types?limit=20&offset=5') -or $Headers.Accept -ne 'application/json') { throw 'Preview did not use default version or page bound' }
-        $range = if ($Uri -like '*offset=5') { 6..25 } else { 1..20 }
-        $rows = @($range | ForEach-Object { @{id="MOCK-$_";code="CODE$_";title="Title $_"} })
-        return @{StatusCode=200;Content=ConvertTo-Json -InputObject $rows -Compress;Headers=@{'X-Total-Count'='25'}}
-    }
     if ($global:crmEthosDiscoveryFails -and $Uri -like '*/available-resources') { throw [System.InvalidOperationException]::new('The maximum redirection count has been exceeded.') }
     if ($global:crmEthosPeriodsFails -and $Uri -like '*/api/academic-periods?*') { throw [System.InvalidOperationException]::new('PRIVATE_EXCEPTION_TEXT') }
     return [PSCustomObject]@{StatusCode=200;Content='PRIVATE_RECORD_BODY';Headers=@{'X-Media-Type'='application/json';'X-Total-Count'='2'}}
@@ -118,7 +93,6 @@ try {
         }
         if (-not $rejected) { throw 'Mock failed authentication unexpectedly succeeded' }
     }
-    $adminScript = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\ethos-admin.ps1'
     $global:crmEthosDiagnosticFailure = $null
     foreach ($transportCase in @(
         @{Status=[System.Net.WebExceptionStatus]::NameResolutionFailure; Expected='DNS could not resolve'; Inner=$null},
@@ -137,32 +111,10 @@ try {
     }
     $global:crmEthosTransportFailure = $null
     $global:crmEthosPeriodsFails = $false
-    $machine = (& $adminScript -Action test | Out-String) | ConvertFrom-Json
-    if (!$machine.success -or $machine.message -notmatch 'Connection successful') { throw 'Admin success result failed' }
-    $global:crmEthosDiscoveryFails = $true
-    $machine = (& $adminScript -Action test | Out-String) | ConvertFrom-Json
-    if ($machine.success -or $machine.message -notmatch 'available-resources' -or $machine.message -match 'PRIVATE|MOCK_KEY') { throw 'Admin error result failed' }
-    $global:crmEthosDiscoveryFails = $false
-    $global:crmEthosExplorerMockMode = $true
-    $machine = (& $adminScript -Action resources | Out-String) | ConvertFrom-Json
-    if (!$machine.success -or $machine.data[0].resources[0].name -ne 'student-types') { throw 'Resource discovery failed' }
-    $machine = (& $adminScript -Action preview -Resource 'student-types' -Version '7' | Out-String) | ConvertFrom-Json
-    if (!$machine.success -or $machine.data.Count -ne 20 -or $machine.total -ne '25') { throw 'Preview paging/cap failed' }
-    if ($machine.data[0].id -ne 'MOCK-25' -or $machine.data[19].id -ne 'MOCK-6' -or $machine.order -ne 'api-reversed') { throw 'Preview did not reverse the final resource page' }
-    $machine = (& $adminScript -Action preview -Resource 'academic-periods' | Out-String) | ConvertFrom-Json
-    if (!$machine.success -or $machine.total -ne '101' -or $machine.data[0].id -ne 'TERM-1' -or $machine.data[19].id -ne 'TERM-20' -or $machine.order -ne 'startOn-desc') { throw 'Term preview did not select newest start dates across all pages' }
-    $before = $global:crmEthosDiagnosticCalls.Count
-    $machine = (& $adminScript -Action preview -Resource '../persons' | Out-String) | ConvertFrom-Json
-    if ($machine.success -or $global:crmEthosDiagnosticCalls.Count -ne $before) { throw 'Unsafe resource request was sent' }
-    $machine = (& $adminScript -Action fetch -Resource 'student-types' | Out-String) | ConvertFrom-Json
-    if (!$machine.success -or $machine.data.Count -ne 101 -or $machine.data[100].classification.value -ne 'CODE101') { throw 'Full mapped resource was not completely fetched' }
-    $global:crmEthosFetchFail = $true
-    $machine = (& $adminScript -Action fetch -Resource 'student-types' | Out-String) | ConvertFrom-Json
-    if ($machine.success -or $null -ne $machine.data -or $machine.message -match 'SYNTHETIC_PAGE_FAILURE') { throw 'Partial import or raw exception leaked' }
     . $diagnosticPath -ConnectionOnly
     $binaryResponse = Invoke-EthosCheck -Path '/api/person-matching-requests?limit=100&offset=0' -Method GET -Credential 'mock.header.signature' -Accept 'application/vnd.hedtech.integration.v1+json'
     if ($binaryResponse.Content -isnot [string] -or $binaryResponse.Headers['X-Total-Count'] -ne '1' -or ($binaryResponse.Content | ConvertFrom-Json).id -ne '11111111-1111-4111-8111-111111111111') { throw 'Vendor JSON bytes were not decoded with preserved headers' }
-    Write-Output 'Ethos diagnostic checks passed: TEST configuration, auth/token flow, GET-only resources, vendor JSON byte decoding, redacted errors, and admin connection success/failure messages.'
+    Write-Output 'Ethos diagnostic checks passed: TEST configuration, auth/token flow, GET-only resources, vendor JSON byte decoding, and redacted transport failures.'
 } finally {
-    Remove-Variable crmEthosDiagnosticMockConfig,crmEthosDiagnosticCalls,crmEthosDiagnosticFailure,crmEthosDiscoveryFails,crmEthosPeriodsFails,crmEthosExplorerMockMode,crmEthosFetchFail,crmEthosTransportFailure -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable crmEthosDiagnosticMockConfig,crmEthosDiagnosticCalls,crmEthosDiagnosticFailure,crmEthosDiscoveryFails,crmEthosPeriodsFails,crmEthosTransportFailure -Scope Global -ErrorAction SilentlyContinue
 }

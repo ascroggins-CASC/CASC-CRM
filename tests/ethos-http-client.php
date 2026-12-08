@@ -47,4 +47,43 @@ $preview = EthosHttpClient::run('preview', 'academic-periods', $key, static fn (
     $method === 'POST' ? $auth() : $reply(200, '[{"id":"earlier","startOn":"2026-01-01"},{"id":"later","startOn":"2027-01-01"}]', ['x-total-count'=>'2']));
 $assert($preview['order'] === 'startOn-desc' && $preview['data'][0]['id'] === 'later', 'Terms preview ordering changed');
 $assert(!EthosHttpClient::run('fetch', '../auth', $key, static fn () => throw new LogicException('Unexpected request'))['success'], 'Invalid resource reached the transport');
-echo "Ethos HTTP transport passed: authentication, discovery, paging, token renewal, redacted errors, reference bounds, and term previews.\n";
+$offsets = [];
+$institutionPages = static function (string $method, string $path) use ($auth, $reply, $assert, &$offsets): array {
+    if ($method === 'POST') {
+        return $auth();
+    }
+    $assert(preg_match('~^/api/educational-institutions\?limit=100&offset=(\d+)$~', $path, $match) === 1, 'Unexpected institution request');
+    $offset = (int) $match[1];
+    $offsets[] = $offset;
+    $rows = array_map(static fn (int $id): array => [
+        'id' => $id, 'title' => "School $id", 'addresses' => ['unneeded fixture data'],
+    ], range($offset + 1, min($offset + 100, 10001)));
+
+    return $reply(200, json_encode($rows, JSON_THROW_ON_ERROR), ['x-total-count' => '10001']);
+};
+$institutions = EthosHttpClient::run('fetch', 'educational-institutions', $key, $institutionPages);
+$assert($institutions['success'] && $offsets === range(0, 10000, 100), 'Large institution fetch did not request every page');
+$assert(array_column($institutions['data'], 'id') === range(1, 10001), 'Institution fetch lost or duplicated records');
+$assert($institutions['data'][0] === ['id' => 1, 'title' => 'School 1'], 'Institution fetch retained unneeded data');
+$failedInstitutions = EthosHttpClient::run('fetch', 'educational-institutions', $key,
+    static fn (string $method, string $path): array => str_ends_with($path, 'offset=100')
+        ? $reply(200, '[]', ['x-total-count' => '10001']) : $institutionPages($method, $path));
+$assert(!$failedInstitutions['success'] && !isset($failedInstitutions['data']), 'Institution fetch returned a partial list');
+$oversizedInstitutions = EthosHttpClient::run('fetch', 'educational-institutions', $key,
+    static fn (string $method): array => $method === 'POST' ? $auth() : $reply(200, '[]', ['x-total-count' => '50001']));
+$assert(!$oversizedInstitutions['success'] && !isset($oversizedInstitutions['data']), 'Institution limit was not enforced');
+
+$sample = EthosHttpClient::run('preview', 'student-types', $key,
+    static function (string $method, string $path) use ($auth, $reply, $assert): array {
+        if ($method === 'POST') {
+            return $auth();
+        }
+        $assert(in_array($path, ['/api/student-types?limit=20&offset=0', '/api/student-types?limit=20&offset=5'], true),
+            'Preview requested an unexpected page');
+        $first = str_ends_with($path, 'offset=5') ? 6 : 1;
+        $rows = array_map(static fn (int $id): array => ['id' => $id], range($first, $first + 19));
+        return $reply(200, json_encode($rows, JSON_THROW_ON_ERROR), ['x-total-count' => '25']);
+    });
+$assert($sample['success'] && array_column($sample['data'], 'id') === range(25, 6), 'Preview did not return the last 20 rows in reverse order');
+
+echo "Ethos HTTP transport passed: authentication, discovery, paging, token renewal, redacted errors, reference bounds, institution projections, and previews.\n";
