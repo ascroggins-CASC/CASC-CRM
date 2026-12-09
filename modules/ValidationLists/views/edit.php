@@ -6,7 +6,12 @@ $savedApiConnection = $list['connection'] ?? 'ethos-default';
 $savedApiResource = $list['source'] === 'api' ? \App\Modules\ValidationLists\EthosReferenceData::resourceFor($list) : null;
 ?>
 <?php $list['usedCodes'] = $id !== '' ? \App\Modules\ValidationLists\DemoValidationLists::usedCodes($id) : []; ?>
-<div class="page-head"><div><p class="eyebrow">REUSABLE CHOICES</p><h1><?= $id !== '' ? e($list['name']) : 'Create a validation list.' ?></h1><p class="muted intro">Give each choice a clear label and a helpful explanation.</p></div><button type="submit" form="validation-list-form" class="btn btn-primary" id="save-list"><?= icon('save') ?> Save list</button></div>
+<p class="eyebrow">REUSABLE CHOICES</p>
+<div class="validation-list-editor-heading">
+    <h1><?= $id !== '' ? e($list['name']) : 'Create a validation list.' ?></h1>
+    <button type="submit" form="validation-list-form" class="btn btn-primary" id="save-list"><?= icon('save') ?> Save list</button>
+</div>
+<p class="muted intro validation-list-editor-intro">Give each choice a clear label and a helpful explanation.</p>
 <?php if (isset($_GET['saved'])): ?><div class="application-success" role="status">List saved. Linked fields use these choices for new applications and inquiries; saved records keep their original choices and descriptions.</div><?php endif; ?>
 <?php if (!empty($applicationErrors)): ?><div class="application-errors" role="alert"><?= e(implode(' ', $applicationErrors)) ?></div><?php endif; ?>
 <?php if (isset($_GET['imported'])): ?><div class="application-success" role="status">Colleague choices imported. Review which choices should appear on forms.</div><?php endif; ?>

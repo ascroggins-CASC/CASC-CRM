@@ -273,6 +273,24 @@
 .demo-banner strong { color: var(--accent); background: var(--accent-soft); padding: 3px 7px; border-radius: 4px; margin-right: 7px; font-weight: 600; }
 h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); letter-spacing: -.035em; }
 .page-head { margin-bottom: 26px; }
+
+.validation-list-editor-heading {
+    position: sticky;
+    top: 56px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+    padding-block: 8px;
+    background: var(--bg);
+}
+.validation-list-editor-heading h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.validation-list-editor-heading .btn { flex: none; }
+.validation-list-editor-intro { margin-bottom: 26px; }
+#validation-list-choices,
+#validation-list-form :where(input, select, textarea, button, summary) { scroll-margin-top: 120px; }
 .date-label { font-size: .85rem; color: var(--muted); }
 .overview-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 26px; }
 .form-module-cards .stat-value { display: block; }
