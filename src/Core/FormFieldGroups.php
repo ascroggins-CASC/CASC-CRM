@@ -18,7 +18,7 @@ final class FormFieldGroups
             foreach(['street'=>['Street address','text'],'line2'=>['Apartment / suite / PO box','text'],'city'=>['City','text'],'state'=>['State / province','text'],'postal'=>['ZIP / postal code','text'],'country'=>['Country','text']] as $slot=>[$title,$type]) {
                 $binding=$kind==='guardian'?'guardian.address.'.$slot:'address.'.$kind.'.'.$slot;
                 $slots[$slot]=['label'=>$title,'type'=>$type,'crm'=>$binding,'target'=>$binding,'legacyId'=>$kind.'_'.$slot];
-                if($slot==='country')$slots[$slot]['reference']=['resource'=>'countries'];
+                if($slot==='country')$slots[$slot]['reference']=['resource'=>'countries','starterList'=>'delivered_countries'];
             }
             $groups[$key]=['label'=>$label,'description'=>'Street, apartment, city, state, postal code and country.','slots'=>$slots];
         }
@@ -26,7 +26,7 @@ final class FormFieldGroups
         foreach(['first_name'=>['First name','text'],'last_name'=>['Last name','text'],'phone'=>['Phone','tel']] as $slot=>[$label,$type])$slots[$slot]=['label'=>$label,'type'=>$type,'crm'=>'emergency.'.$slot,'target'=>'emergency.'.$slot,'legacyId'=>'emergency_'.$slot];
         $groups['emergency-contact']=['label'=>'Emergency contact','description'=>'Contact name and phone number, stored separately from the applicant.','slots'=>$slots];
         foreach(['high_school'=>'High school attendance','college'=>'Previous college attendance'] as $kind=>$label) {
-            $slots=['institution'=>['label'=>$kind==='high_school'?'High school':'Previous college','type'=>'text','crm'=>'education.'.$kind.'.institution','target'=>'education.'.$kind.'.institution','legacyId'=>$kind==='high_school'?'high_school':'college_history','reference'=>['resource'=>'educational-institutions','activeValue'=>$kind==='high_school'?'secondarySchool':'postSecondarySchool']]];
+            $slots=['institution'=>['label'=>$kind==='high_school'?'High school':'Previous college','type'=>'text','crm'=>'education.'.$kind.'.institution','target'=>'education.'.$kind.'.institution','legacyId'=>$kind==='high_school'?'high_school':'college_history','reference'=>['resource'=>'educational-institutions','starterList'=>'delivered_'.$kind.'s','activeValue'=>$kind==='high_school'?'secondarySchool':'postSecondarySchool']]];
             foreach(['start_month'=>['Attended from: month','number'],'start_year'=>['Attended from: year','number'],'end_month'=>['Attended through: month','number'],'end_year'=>['Attended through: year','number'],'gpa'=>['Unweighted GPA','number']] as $slot=>[$title,$type]) {
                 $legacy=$kind==='high_school'?(['start_month'=>'high_school_from_month','start_year'=>'high_school_from_year','end_month'=>'high_school_graduation_month','end_year'=>'high_school_graduation_year','gpa'=>'high_school_gpa'][$slot]):'college_'.$slot;
                 $slots[$slot]=['label'=>$title,'type'=>$type,'crm'=>'education.'.$kind.'.'.$slot,'target'=>'education.'.$kind.'.'.$slot,'legacyId'=>$legacy];
@@ -35,6 +35,27 @@ final class FormFieldGroups
         }
         return $groups;
     }
+    public static function starterLists(): array
+    {
+        $lists = [];
+        foreach ([
+            'delivered_countries' => 'Countries',
+            'delivered_high_schools' => 'High schools',
+            'delivered_colleges' => 'Colleges',
+        ] as $id => $name) {
+            $lists[$id] = ['id' => $id, 'name' => $name, 'description' => '', 'source' => 'local',
+                'resource' => '', 'revision' => 1, 'items' => []];
+        }
+        return $lists;
+    }
+
+    public static function acceptsList(array $reference, ?array $list): bool
+    {
+        if (($list['source'] ?? '') === 'local') { return true; }
+        return ($list['source'] ?? '') === 'api' && ($list['resource'] ?? '') === $reference['resource']
+            && (!isset($reference['activeValue']) || ($list['mapping']['activeValue'] ?? '') === $reference['activeValue']);
+    }
+
     public static function slot(array $field): ?array
     {
         $template=$field['fieldTemplate']??null;
@@ -60,8 +81,7 @@ final class FormFieldGroups
         if(!in_array($field['type'],$allowed,true))$bad();
         if(isset($field['listId'],$definition['reference'])) {
             $list=\App\Modules\ValidationLists\DemoValidationLists::get($field['listId']);
-            if(($list['resource']??'')!==$definition['reference']['resource']||($list['source']??'')!=='api'||($list['connection']??'ethos-default')!=='ethos-default')$bad();
-            if(isset($definition['reference']['activeValue'])&&($list['mapping']['activeValue']??'')!==$definition['reference']['activeValue'])$bad();
+            if (!self::acceptsList($definition['reference'], $list)) { $bad(); }
         }
         return ['group'=>$template['group'],'slot'=>$template['slot'],'instance'=>$template['instance'],'version'=>$template['version']];
     }
@@ -69,15 +89,27 @@ final class FormFieldGroups
     {
         if(!$includeDisabled&&!self::enabled())return [];
         $result=[];
-        $definitions = !$library || SampleData::includesExamples() ? self::definitions() : [];
-        foreach ($definitions as $key => $definition) {
+        $listsById = array_column($lists, null, 'id');
+        foreach (self::definitions() as $key => $definition) {
             $fields=[];
             foreach($definition['slots'] as $slot=>$item) {
                 $field=['slot'=>$slot,'legacyId'=>$item['legacyId'],'crm'=>$item['crm'],'target'=>$item['target'],'allowedTypes'=>isset($item['reference'])?['text','select']:[$item['type']],'id'=>'','type'=>$item['type'],'label'=>$item['label'],'help'=>'','required'=>false,'options'=>[],'width'=>'half'];
                 if(isset($item['reference'])) {
-                    $matches=array_values(array_filter($lists,static fn($list)=>($list['source']??'')==='api'&&($list['connection']??'ethos-default')==='ethos-default'&&($list['resource']??'')===$item['reference']['resource']&&(!isset($item['reference']['activeValue'])||($list['mapping']['activeValue']??'')===$item['reference']['activeValue'])));
-                    if(count($matches)===1 && (!empty($matches[0]['items'])||empty($matches[0]['syncedAt']))) {$field['type']='select';$field['listId']=$matches[0]['id'];}
-                    else $field['help']='Choose the shared '.$item['reference']['resource'].' list to enable its Colleague reference mapping.';
+                    $reference = $item['reference'];
+                    $usable = static fn (array $list): bool => empty($list['disabled'])
+                        && self::acceptsList($reference, $list)
+                        && \App\Modules\ValidationLists\DemoValidationLists::choicesForField($list, []) !== [];
+                    $preferred = $listsById[$reference['starterList']] ?? [];
+                    if ($usable($preferred)) {
+                        $matched = $preferred;
+                    } else {
+                        $matches = array_values(array_filter($lists, static fn (array $list): bool => ($list['source'] ?? '') === 'api' && $usable($list)));
+                        $matched = count($matches) === 1 ? $matches[0] : null;
+                    }
+                    if ($matched !== null) {
+                        $field['type'] = 'select';
+                        $field['listId'] = $matched['id'];
+                    }
                 }
                 if(str_ends_with($slot,'month'))$field['help']='Enter the month number, 1 through 12.';
                 $fields[]=$field;

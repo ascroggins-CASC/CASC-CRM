@@ -55,8 +55,35 @@ $savedApiResource = $list['source'] === 'api' ? \App\Modules\ValidationLists\Eth
 <div class="list-choice-page-actions"><button type="button" class="btn" id="list-choice-previous">Previous</button><button type="button" class="btn" id="list-choice-next">Next</button></div>
 <p class="muted small">50 choices per page. Edits are kept when searching or changing pages; use Save list to save them.</p>
 </div>
-<section class="card list-values-card" id="validation-list-choices"><div class="card-head"><div><h2>Choices</h2><p class="muted small">Codes stay stable. Labels and descriptions explain what people see.</p></div><div class="list-choice-actions"><button type="button" class="btn" id="add-list-choice" <?= $list['source'] === 'api' ? 'hidden' : '' ?>><?= icon('plus') ?> Add choice</button></div></div><div class="notice api-managed-note" id="api-readonly-note" <?= $list['source'] === 'local' ? 'hidden' : '' ?>>Codes and labels come from your API mapping above. Edit the descriptions and visibility here, then use Save list to keep those changes.</div><div class="table-wrap"><table class="table list-values-table"><thead><tr><th scope="col">Code</th><th scope="col">Display label</th><th scope="col">Description / help</th><th scope="col">Visible on forms</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody id="validation-list-items"></tbody></table></div><p class="filter-empty" id="no-list-choices">No choices yet. Add a custom choice or connect an API later.</p></section>
+<section class="card list-values-card" id="validation-list-choices"><div class="card-head"><div><h2>Choices</h2><p class="muted small">Codes stay stable. Labels and descriptions explain what people see.</p></div><div class="list-choice-actions"><button type="button" class="btn" id="open-list-csv" aria-haspopup="dialog"<?= $list['source'] === 'api' ? ' hidden' : '' ?>>Import CSV</button><button type="button" class="btn" id="add-list-choice" <?= $list['source'] === 'api' ? 'hidden' : '' ?>><?= icon('plus') ?> Add choice</button></div></div>
+<div class="notice api-managed-note" id="api-readonly-note" <?= $list['source'] === 'local' ? 'hidden' : '' ?>>Codes and labels come from your API mapping above. Edit the descriptions and visibility here, then use Save list to keep those changes.</div><div class="table-wrap"><table class="table list-values-table"><thead><tr><th scope="col">Code</th><th scope="col">Display label</th><th scope="col">Description / help</th><th scope="col">Visible on forms</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody id="validation-list-items"></tbody></table></div><p class="filter-empty" id="no-list-choices">No choices yet. Add a custom choice or connect an API later.</p></section>
 <div class="list-editor-footer"><p class="muted small">Remove unused Custom choices. Codes selected in a saved application or inquiry must be deactivated instead. A linked list needs at least one active choice. Unimported API sample codes are placeholders. Imported visibility is separate from Colleague status.</p><div class="list-editor-save-actions"><span class="muted small" id="list-save-state" role="status">Saved · Version <?= $list['revision'] ?></span><button type="submit" form="validation-list-form" class="btn btn-primary" id="save-list-bottom"><?= icon('save') ?> Save list</button></div></div>
 </form>
+<dialog id="list-csv-import" class="list-history-dialog list-csv-dialog" aria-labelledby="list-csv-title">
+    <h2 id="list-csv-title">Import CSV choices</h2>
+    <p class="muted small">Choose a CSV with column headings in the first row.
+        <a href="data:text/csv;charset=utf-8,code%2Clabel%2Cdescription%0D%0AEXAMPLE%2CExample%20choice%2COptional%20help%20text%0D%0A" download="validation-list-template.csv">Download CSV template</a>.
+    </p>
+    <div class="field">
+        <label for="list-csv-file">CSV file</label>
+        <input type="file" id="list-csv-file" accept=".csv,text/csv" autofocus>
+    </div>
+    <fieldset id="list-csv-mapping" hidden>
+        <legend>Match columns to choices</legend>
+        <p class="muted small">Choose a column for Choice code and Display label. Help text is optional.</p>
+        <div class="table-wrap list-csv-preview" tabindex="0" role="region" aria-label="CSV preview">
+            <table class="table">
+                <caption class="sr-only">First five CSV rows and their column mappings</caption>
+                <thead><tr id="list-csv-columns"></tr></thead>
+                <tbody id="list-csv-rows"></tbody>
+            </table>
+        </div>
+    </fieldset>
+    <p class="muted small" id="list-csv-status" role="status" aria-live="polite"></p>
+    <div class="user-row-actions">
+        <button type="button" class="btn" id="cancel-list-csv">Cancel</button>
+        <button type="button" class="btn btn-primary" id="list-csv-add" disabled>Add choices</button>
+    </div>
+</dialog>
 <script type="application/json" id="validation-list-data"><?= json_encode(\App\Modules\ValidationLists\DemoValidationLists::listEditorData($list), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
 <script type="application/json" id="api-resource-bootstrap"><?= json_encode(['liveEnabled' => $canReadApi, 'savedConnection' => $savedApiConnection, 'previewResource' => $savedApiResource, 'preview' => $list['source'] === 'api' ? \App\Modules\ValidationLists\ApiResourceExplorer::cachedPreview($savedApiResource ?? '', $savedApiConnection) : null], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>

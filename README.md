@@ -35,7 +35,7 @@ Open your CRM HTTPS URL. On a fresh installation it opens **Set up CoCampus**.
 
 1. Enter the MariaDB database name and CRM account. Expand the optional settings for a Unix socket or separate schema credentials.
 2. Enter your campus name and choose the first administrator’s username and password.
-3. Select **Install CoCampus**. The wizard applies the database schema, creates your administrator account, and opens staff sign-in. The workspace starts empty of demo records, forms, validation lists, field groups, and API connections.
+3. Select **Install CoCampus**. The wizard applies the database schema, creates your administrator account, and opens staff sign-in. The workspace starts without sample records or forms. It includes six delivered field groups and empty Countries, High schools, and Colleges lists. Add your own choices, import a CSV, or connect an API in Validation lists. Country and school fields use text entry until a matching list has visible choices.
 
 If installation stops, correct the reported problem and retry from the wizard using the same checkout and database. The wizard recognizes migrations it completed. For an existing CRM installation with data, use an upgrade procedure instead of first-run setup.
 

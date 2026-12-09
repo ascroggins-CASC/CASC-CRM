@@ -18,6 +18,12 @@ function setup(source, id, usedCodes = [], runtime = {}) {
     elements['validation-list-form'].querySelectorAll = () => [elements['list-name'],elements['api-resource'],elements['add-list-choice']];
     for(const id of ['list-choice-pager','list-choice-search','list-choice-page-status','list-choice-previous','list-choice-next']) elements[id]=node();
     elements['validation-list-data'].textContent = JSON.stringify(list); elements['list-source'].value = source;
+    elements['api-connection'] = Object.assign(node(), {value:'ethos-default',selectedOptions:[{dataset:{sis:'colleague'}}]});
+    for (const id of ['open-list-csv','cancel-list-csv','list-csv-import','list-csv-file','list-csv-status','list-csv-add',
+        'list-csv-mapping','list-csv-columns','list-csv-rows','api-connection-field']) elements[id]=node();
+    const csvDialog=elements['list-csv-import'];
+    csvDialog.showModal=()=>{csvDialog.open=true;};
+    csvDialog.close=()=>{csvDialog.open=false;};
     const events = {};
     vm.runInNewContext(code, {setTimeout,clearTimeout,document: {getElementById: id => elements[id], createElement: () => node()}, window: {addEventListener: (type, listener) => { events[type] = listener; },location:{assign:url=>{events.location=url;}}}, fetch:runtime.fetch, FormData: class { constructor(){this.values={};}set(key,value){this.values[key]=value;} }});
     return {elements, events, select(value) { elements['list-source'].value = value; elements['list-source'].listeners.change(); }, label() { return elements['validation-list-items'].children[0].children[1].children[0]; }};
@@ -64,6 +70,64 @@ protectedApi.select('local');
 assert.equal(protectedApi.elements['validation-list-items'].children[0].children[4].children[0].disabled, false, 'Unused API code not removable after selecting Custom');
 console.log('Choice removal controls passed: saved unused codes removable, used/API choices protected, and source switching respected.');
 (async()=>{
+    var csvItems = [{code:'001',label:'CSV choice',description:'',active:true}];
+    var headings = ['School name','School ID','Unused'];
+    const csvFile = {};
+    const csv = setup('local','custom',[],{fetch:async (url, options) => {
+        assert.equal(options.body.values.action,'read-list-csv');
+        assert.equal(options.body.values.choices_csv,csvFile);
+        const mapping = options.body.values.column_mapping;
+        if (!mapping) { return {ok:true,json:async()=>({columns:headings,rows:[['Example','001','extra'],['Another','002',''],['Third','003',''],['Fourth','004',''],['Fifth','005','']]})}; }
+        assert.deepEqual(JSON.parse(mapping),{code:1,label:0,description:null});
+        return {ok:true,json:async()=>({items:csvItems})};
+    }});
+    const csvElements = csv.elements;
+    const openCsv = async () => {
+        csvElements['open-list-csv'].listeners.click();
+        csvElements['list-csv-file'].files = [csvFile];
+        await csvElements['list-csv-file'].listeners.change();
+    };
+    const column = index => csvElements['list-csv-columns'].children[index].children[0];
+    const assign = (index, role) => {
+        const select = column(index);
+        select.value = role;
+        select.listeners.change();
+    };
+    await openCsv();
+    assert.equal(csvElements['list-csv-import'].open,true);
+    assert.equal(csvElements['list-csv-mapping'].hidden,false);
+    assert.equal(csvElements['list-csv-add'].disabled,true);
+    assert.equal(csvElements['list-csv-columns'].children[1].children[1].textContent,'School ID');
+    assert.equal(csvElements['list-csv-rows'].children.length,5);
+    assert.equal(csvElements['list-csv-rows'].children[0].children[1].textContent,'001');
+    assign(1,'code');
+    assign(0,'label');
+    assert.equal(csvElements['list-csv-add'].disabled,false);
+    assign(2,'code');
+    assert.equal(csvElements['list-csv-add'].disabled,true);
+    assert.match(csvElements['list-csv-status'].textContent,/only once/);
+    assign(2,'');
+    await csvElements['list-csv-add'].listeners.click();
+    assert.equal(csvElements['validation-list-items'].children.length,2);
+    assert.equal(csvElements['list-csv-import'].open,false);
+    assert.match(csvElements['list-save-state'].textContent,/save the list/);
+    assert.equal(csv.events.location,undefined);
+
+    headings = ['label','code','description'];
+    csvItems = [{code:'one',label:'Duplicate',description:'',active:true}];
+    await openCsv();
+    assert.equal(column(1).value,'code');
+    assert.equal(column(0).value,'label');
+    assert.equal(column(2).value,'description');
+    assign(2,'');
+    await csvElements['list-csv-add'].listeners.click();
+    assert.equal(csvElements['validation-list-items'].children.length,2);
+    assert.match(csvElements['list-csv-status'].textContent,/already in the list/);
+    csvElements['cancel-list-csv'].listeners.click();
+    csv.select('api');
+    assert.equal(csvElements['open-list-csv'].hidden,true);
+    console.log('CSV choices passed: dialog, custom column mapping, template defaults, review before save, and duplicate protection.');
+
     let finish, calls=0, payload;
     const loading=setup('api','terms',[],{fetch:async(url,options)=>{
         calls++;payload=options.body.values;

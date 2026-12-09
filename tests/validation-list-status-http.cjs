@@ -13,6 +13,46 @@ function termRow(body){const match=body.match(/<tr data-record[^>]*data-sort-nam
     const index=await request('?page=validation-lists');assert.equal(index.status,200);
     const names=[...index.body.matchAll(/data-sort-name="([^"]+)"/g)].map(match=>match[1]);
     assert.deepEqual(names,names.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'})),'Initial HTML is not alphabetical');
+    const csvRoute = '?page=validation-list-edit';
+    const csvEditor = (await request(csvRoute)).body;
+    assert.match(csvEditor, /id="open-list-csv"[^>]*>Import CSV/);
+    assert.match(csvEditor, /<dialog id="list-csv-import"[\s\S]*?Download CSV template/);
+    const upload = async (contents, csrf, mapping) => {
+        const form = new FormData();
+        form.set('action', 'read-list-csv'); form.set('csrf', csrf);
+        if (mapping) { form.set('column_mapping', JSON.stringify(mapping)); }
+        form.set('choices_csv', new Blob([contents], {type:'text/csv'}), 'choices.csv');
+        const reply = await fetch(base+csvRoute, {method:'POST', headers:{Cookie:cookie}, body:form});
+        return {status:reply.status, body:await reply.text()};
+    };
+    const csv = '\ufeffSchool name,School ID,Unmapped,Notes\r\n"School, Example",001,Extra,"First line\nsecond line"\r\n';
+    const mapping = {code:1,label:0,description:3};
+    assert.equal((await upload(csv, 'invalid')).status,403);
+    const inspected = await upload(csv, await token());
+    assert.equal(inspected.status,200);
+    assert.deepEqual(JSON.parse(inspected.body), {
+        columns:['School name','School ID','Unmapped','Notes'], rows:[['School, Example','001','Extra','First line\nsecond line']]
+    });
+    const six = await upload('code,label\nA,First\n\nB,Second\nC,Third\nD,Fourth\nE,Fifth\nF,Sixth\n', await token());
+    assert.equal(six.status,200);
+    assert.deepEqual(JSON.parse(six.body).rows.map(row=>row[0]),['A','B','C','D','E']);
+    const badMapping = await upload(csv, await token(), {code:1,label:1});
+    assert.equal(badMapping.status,422); assert.match(JSON.parse(badMapping.body).error,/different CSV column/);
+    const malformed = await upload('code,label\n001,First\n001,Repeated', await token(), {code:0,label:1});
+    assert.equal(malformed.status,422); assert.match(JSON.parse(malformed.body).error,/row 3 repeats/);
+    const uploaded = await upload(csv, await token(), mapping);
+    assert.equal(uploaded.status,200);
+    const items = JSON.parse(uploaded.body).items;
+    assert.deepEqual(items, [{code:'001',label:'School, Example',description:'First line\nsecond line',active:true}]);
+    assert.deepEqual(json((await request(csvRoute)).body,'validation-list-data').items,[]);
+    const csvSaved = await request(csvRoute, {action:'save-list',csrf:await token(),revision:'0',list:JSON.stringify({
+        source:'local',name:'Synthetic CSV list',description:'',resource:'',items
+    })});
+    assert.equal(csvSaved.status,200);
+    assert.deepEqual(json((await request(new URL(JSON.parse(csvSaved.body).url,base).search)).body,'validation-list-data').items,items);
+    await role('recruitment_admin');
+    assert.equal((await upload(csv, await token())).status,403);
+    await role('admissions_admin');
     const original=json((await request('?page=validation-list-edit&id=terms')).body,'validation-list-data');
     const fields={action:'set-list-status',csrf:await token(),list_id:'terms',revision:field(termRow(index.body),'revision'),disabled:'1'};
     assert.equal((await request('?page=validation-lists',{...fields,csrf:'invalid'})).status,403);

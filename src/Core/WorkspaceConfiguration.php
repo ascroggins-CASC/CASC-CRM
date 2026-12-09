@@ -106,8 +106,9 @@ final class WorkspaceConfiguration
         if (PHP_SAPI !== 'cli' && !(class_exists(SetupAccess::class, false) && SetupAccess::authorized())) {
             throw new \RuntimeException('Workspace initialization requires installer authorization.', 403);
         }
-        $config ??= ['include_examples' => false] + array_fill_keys([
-            'validation_lists', 'admissions_schema', 'admissions_forms',
+        require_once __DIR__ . '/FormFieldGroups.php';
+        $config ??= ['include_examples' => false, 'validation_lists' => FormFieldGroups::starterLists()] + array_fill_keys([
+            'admissions_schema', 'admissions_forms',
             'recruitment_schema', 'recruitment_forms', 'usage', 'form_usage', 'additional_forms',
         ], []);
         self::validate($config);

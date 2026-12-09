@@ -39,7 +39,6 @@ final class FieldGroupLibrary
     {
         $saved = self::all()[$id] ?? null;
         if ($saved !== null) { return $saved; }
-        if (!SampleData::includesExamples()) { throw new \RuntimeException('Field group not found.', 404); }
         return ['id'=>$id,'revision'=>1,'archived'=>false,'versions'=>[1=>self::starter($id)]];
     }
     public static function schema(string $id): array { $group=self::get($id);return $group['versions'][$group['revision']]; }
@@ -51,7 +50,7 @@ final class FieldGroupLibrary
     public static function listing(): array
     {
         $result=[];
-        $starters = SampleData::includesExamples() ? array_keys(FormFieldGroups::definitions()) : [];
+        $starters = array_keys(FormFieldGroups::definitions());
         foreach (array_unique(array_merge($starters, array_keys(self::all()))) as $id) { $result[$id] = self::get($id); }
         return $result;
     }
@@ -97,8 +96,9 @@ final class FieldGroupLibrary
                 $binding=$old??$inherited??['crm'=>'custom.'.$id.'_'.$slot,'target'=>'','legacyId'=>'','type'=>$field['type']];
                 if(!empty($binding['target']) && !in_array($field['type'],isset($binding['reference'])?['text','select']:[$binding['type']],true))throw new ApplicationValidation(['Keep the type of a standard field, or add a new custom question.']);
                 if(isset($binding['reference'],$field['listId'])) {
-                    $list=Lists::get($field['listId']);$reference=$binding['reference'];
-                    if(($list['source']??'')!=='api'||($list['resource']??'')!==$reference['resource']||($list['connection']??'ethos-default')!=='ethos-default'||(isset($reference['activeValue'])&&($list['mapping']['activeValue']??'')!==$reference['activeValue']))throw new ApplicationValidation(['Choose the reference list matching this standard field.']);
+                    if (!FormFieldGroups::acceptsList($binding['reference'], Lists::get($field['listId']))) {
+                        throw new ApplicationValidation(['Choose a custom list or an API list matching this standard field.']);
+                    }
                 }
                 $binding['label']=$field['label'];$binding['type']=$field['type'];$bindings[$slot]=$binding;unset($field['fieldTemplate']);
             }unset($field);

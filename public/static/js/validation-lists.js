@@ -49,6 +49,7 @@
     var loadChoicesButton = document.getElementById('load-api-choices');
     var saveButtons = [document.getElementById('save-list'), document.getElementById('save-list-bottom'), loadChoicesButton].filter(Boolean);
     var saving = false;
+    var csvOpen = document.getElementById('open-list-csv');
     var connectionControl = document.getElementById('api-connection');
     function importAvailable() {
         var selected = connectionControl && connectionControl.selectedOptions && connectionControl.selectedOptions[0];
@@ -85,6 +86,7 @@
         document.getElementById('api-readonly-note').hidden = !api;
         document.getElementById('add-list-choice').disabled = api || list.items.length >= 500;
         document.getElementById('add-list-choice').hidden = api;
+        if (csvOpen) { csvOpen.hidden = api || paged; }
         document.getElementById('no-list-choices').hidden = list.items.length !== 0;
         if (paged) { document.getElementById('no-list-choices').textContent = 'No matching choices. Try a different search.'; }
         // Sort only the displayed rows: API ownership checks retain the source array order.
@@ -130,6 +132,153 @@
         list.source = source.value; document.getElementById('list-error').hidden = true; changed(); render();
     });
     document.getElementById('add-list-choice').addEventListener('click', function () { if (source.value === 'api' || list.items.length >= 500) { return; } list.items.push({code: '', label: '', description: '', active: true}); changed(); render(); rows.lastElementChild.querySelector('input').focus(); });
+    if (csvOpen) {
+        var csvDialog = document.getElementById('list-csv-import');
+        var csvFile = document.getElementById('list-csv-file');
+        var csvMapping = document.getElementById('list-csv-mapping');
+        var csvStatus = document.getElementById('list-csv-status');
+        var csvAdd = document.getElementById('list-csv-add');
+        var csvColumns = document.getElementById('list-csv-columns');
+        var csvRows = document.getElementById('list-csv-rows');
+        var csvFields = [];
+        var roles = [
+            {key:'', label:'Ignore column', headings:[]},
+            {key:'code', label:'Choice code', headings:['code','choice code']},
+            {key:'label', label:'Display label', headings:['label','display label']},
+            {key:'description', label:'Help text', headings:['description','help text']}
+        ];
+        var csvSequence = 0;
+
+        async function readCsv(mapping) {
+            var data = new FormData();
+            data.set('action', 'read-list-csv');
+            data.set('csrf', form.dataset.csrf);
+            data.set('choices_csv', csvFile.files[0]);
+            if (mapping) { data.set('column_mapping', JSON.stringify(mapping)); }
+            var response = await fetch(form.dataset.saveUrl, {method:'POST', body:data, credentials:'same-origin'});
+            var result;
+            try { result = await response.json(); }
+            catch (_) { throw new Error('The CSV could not be read. Check your session and try again.'); }
+            if (!response.ok) { throw new Error(result.error || 'The CSV could not be read.'); }
+            return result;
+        }
+
+        function mappedColumns() {
+            var mapping = {code:null, label:null, description:null};
+            for (var index = 0; index < csvFields.length; index++) {
+                var role = csvFields[index].value;
+                if (!role) { continue; }
+                if (mapping[role] !== null) { return null; }
+                mapping[role] = index;
+            }
+            return mapping;
+        }
+
+        function updateMapping(showError) {
+            var mapping = mappedColumns();
+            csvAdd.disabled = !mapping || mapping.code === null || mapping.label === null;
+            csvStatus.textContent = showError && !mapping ? 'Use each field only once.' : '';
+        }
+
+        function renderCsv(result) {
+            csvColumns.replaceChildren();
+            csvRows.replaceChildren();
+            var headings = result.columns.map(function (heading) { return heading.toLowerCase(); });
+            csvFields = result.columns.map(function (heading, index) {
+                var column = document.createElement('th');
+                column.scope = 'col';
+                var select = document.createElement('select');
+                var columnName = heading || 'Column ' + (index + 1);
+                select.setAttribute('aria-label', 'Map column ' + (index + 1) + ' (' + columnName + ')');
+                roles.forEach(function (role) {
+                    var option = document.createElement('option');
+                    option.value = role.key;
+                    option.textContent = role.label;
+                    select.appendChild(option);
+                });
+                var suggested = roles.find(function (role) {
+                    return role.headings.includes(headings[index])
+                        && headings.filter(function (name) { return role.headings.includes(name); }).length === 1;
+                });
+                select.value = suggested ? suggested.key : '';
+                select.addEventListener('change', function () { updateMapping(true); });
+                var name = document.createElement('div');
+                name.textContent = columnName;
+                column.appendChild(select);
+                column.appendChild(name);
+                csvColumns.appendChild(column);
+                return select;
+            });
+            result.rows.forEach(function (values) {
+                var row = document.createElement('tr');
+                values.forEach(function (value) {
+                    var cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                });
+                csvRows.appendChild(row);
+            });
+        }
+
+        csvOpen.addEventListener('click', function () {
+            if (source.value !== 'local' || saving || paged) { return; }
+            csvSequence++;
+            csvFile.value = '';
+            csvFile.disabled = false;
+            csvMapping.disabled = false;
+            csvMapping.hidden = true;
+            csvAdd.disabled = true;
+            csvStatus.textContent = '';
+            csvDialog.showModal();
+        });
+        document.getElementById('cancel-list-csv').addEventListener('click', function () { csvDialog.close(); });
+        csvFile.addEventListener('change', async function () {
+            var ticket = ++csvSequence;
+            csvMapping.hidden = true;
+            csvAdd.disabled = true;
+            csvStatus.textContent = '';
+            if (!csvFile.files[0]) { return; }
+            csvStatus.textContent = 'Reading column headings…';
+            try {
+                var result = await readCsv();
+                if (ticket !== csvSequence || !csvDialog.open) { return; }
+                renderCsv(result);
+                csvMapping.hidden = false;
+                updateMapping(false);
+            } catch (error) {
+                if (ticket === csvSequence && csvDialog.open) { csvStatus.textContent = error.message; }
+            }
+        });
+        csvAdd.addEventListener('click', async function () {
+            if (csvAdd.disabled || source.value !== 'local' || saving || paged) { return; }
+            var ticket = ++csvSequence;
+            var columns = mappedColumns();
+            csvAdd.disabled = true;
+            csvFile.disabled = true;
+            csvMapping.disabled = true;
+            csvStatus.textContent = 'Checking choices…';
+            try {
+                var result = await readCsv(columns);
+                if (ticket !== csvSequence || !csvDialog.open || source.value !== 'local' || saving) { return; }
+                var existing = new Set(list.items.map(function (item) { return item.code.trim().toLowerCase(); }));
+                var duplicate = result.items.find(function (item) { return existing.has(item.code.toLowerCase()); });
+                if (duplicate) { throw new Error('Choice code "' + duplicate.code + '" is already in the list. Remove it from the CSV and try again.'); }
+                if (list.items.length + result.items.length > 500) { throw new Error('A custom validation list supports up to 500 choices.'); }
+                list.items.push(...result.items);
+                render();
+                csvDialog.close();
+                document.getElementById('list-save-state').textContent = result.items.length + (result.items.length === 1 ? ' choice' : ' choices') + ' added from CSV. Review and save the list.';
+            } catch (error) {
+                if (ticket === csvSequence && csvDialog.open) { csvStatus.textContent = error.message; }
+            } finally {
+                if (ticket === csvSequence) {
+                    csvFile.disabled = false;
+                    csvMapping.disabled = false;
+                    csvAdd.disabled = !columns || columns.code === null || columns.label === null;
+                }
+            }
+        });
+    }
     ['list-name', 'list-description', 'api-resource'].forEach(function (id) { document.getElementById(id).addEventListener('input', changed); });
     form.addEventListener('submit', async function (event) {
         event.preventDefault(); if (saving) { return; }

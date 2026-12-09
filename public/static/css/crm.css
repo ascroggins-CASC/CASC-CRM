@@ -162,6 +162,51 @@
 .list-history-dialog dt { color: var(--muted); }
 .list-history-dialog dd { margin: 0; overflow-wrap: anywhere; }
 #validation-list-form > .card { max-width: none; }
+.list-csv-dialog { max-height: calc(100% - 32px); }
+.list-csv-dialog:has(#list-csv-mapping:not([hidden])) { width: min(960px, calc(100% - 32px)); }
+.list-csv-dialog h2 { margin: 0 0 8px; }
+.list-csv-dialog > p { margin: 0 0 16px; }
+.list-csv-dialog > p:empty { display: none; }
+#list-csv-file {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font: inherit;
+    font-size: .875rem;
+}
+#list-csv-file::file-selector-button {
+    margin-inline-end: 10px;
+    padding: 8px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+#list-csv-file:enabled:hover::file-selector-button {
+    background: var(--accent);
+    color: var(--accent-contrast);
+}
+#list-csv-file:focus-visible { border-color: var(--accent); }
+#list-csv-file:disabled { opacity: .65; }
+#list-csv-file:disabled::file-selector-button { cursor: default; }
+.list-csv-dialog fieldset { min-width: 0; padding: 0; border: 0; }
+.list-csv-dialog legend { margin-bottom: 10px; font-weight: 600; }
+.list-csv-dialog fieldset > p { margin: 0 0 8px; }
+.list-csv-preview { max-height: min(420px, 42vh); margin-bottom: 16px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.list-csv-preview th, .list-csv-preview td { min-width: 152px; max-width: 320px; padding: 8px 12px; vertical-align: top; overflow-wrap: anywhere; }
+.list-csv-preview th { position: sticky; top: 0; z-index: 1; text-transform: none; letter-spacing: normal; }
+.list-csv-preview th > div { margin-top: 6px; }
+.list-csv-preview select { min-width: 128px; text-overflow: ellipsis; }
+.list-csv-dialog .user-row-actions { flex-wrap: wrap; }
 
 .api-preview-column-options { padding: 16px 24px; border-top: 1px solid var(--border); }
 .api-preview-column-options .check { display: flex; gap: 8px; align-items: center; }

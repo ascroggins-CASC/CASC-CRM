@@ -19,16 +19,29 @@ try {
     $expect($_SESSION === ['setup_proof' => 'private'], 'Clean initialization changed the setup session');
     $_SESSION = []; Config::load();
     Apps::seed(['admissions' => []]); Forms::seed();
-    $expect(Apps::forms() === [] && Forms::forms() === [] && Lists::all() === [], 'Clean workspace loaded example forms or lists');
-    $expect(\App\Core\FieldGroupLibrary::listing() === [] && \App\Core\FormFieldGroups::catalog([], true) === [], 'Clean workspace displayed example field groups');
-    $groupId = \App\Core\FieldGroupLibrary::create('Campus group');
-    $expect(array_keys(\App\Core\FieldGroupLibrary::listing()) === [$groupId], 'Clean workspace hid the campus field group');
+    $groups = \App\Core\FormFieldGroups::class;
+    $library = \App\Core\FieldGroupLibrary::class;
+    $starterLists = $groups::starterLists();
+    $starterIds = array_keys($groups::definitions());
+    $expect(Apps::forms() === [] && Forms::forms() === [], 'Clean workspace loaded sample forms');
+    $expect(Lists::all() === $starterLists && count($starterLists) === 3, 'Clean workspace did not start with three empty editable lists');
+    $expect(array_keys($library::listing()) === $starterIds && count($starterIds) === 6, 'Clean workspace omitted delivered groups');
+    $country = static fn () => array_column($library::schema('permanent-address')['fields'], null, 'id')['country'];
+    $expect($country()['type'] === 'text' && !isset($country()['listId']), 'An empty list took over the country field');
+    $countryList = $starterLists['delivered_countries'];
+    $countryList['items'] = [['code'=>'001','label'=>'Example country','description'=>'','active'=>true]];
+    Lists::save('delivered_countries', $countryList, 1);
+    $expect($country()['type'] === 'select' && $country()['listId'] === 'delivered_countries', 'Configured custom list did not become available to the address group');
+    $groupId = $library::create('Campus group');
     $firstForm = Apps::createForm('Campus application');
     $firstList = Lists::save('', ['name'=>'Campus options','description'=>'','source'=>'local','resource'=>'','items'=>[]], 0);
+    Lists::delete('delivered_colleges', 1);
     Config::commit();
     $_SESSION = []; Config::load();
-    $expect(array_keys(Apps::forms()) === [$firstForm] && array_keys(Lists::all()) === [$firstList['id']], 'Clean workspace did not keep its first custom form and list');
-    $expect(array_keys(\App\Core\FieldGroupLibrary::listing()) === [$groupId], 'Saving campus definitions restored example groups');
+    $expect(array_keys(Apps::forms()) === [$firstForm] && Lists::get($firstList['id']) !== null, 'Clean workspace did not keep its first custom form and list');
+    $expect(Lists::get('delivered_colleges') === null && Lists::get('delivered_countries')['items'][0]['code'] === '001', 'A deleted or edited starter list was reset');
+    $expect(array_keys($library::listing()) === [...$starterIds, $groupId], 'A campus group was lost after saving');
+
 
     putenv('CRM_WORKSPACE_CONFIG=' . $directory . '/configuration.json');
     $_SESSION = ['staff_csrf' => 'private', 'staff_auth' => ['id' => 'private']];

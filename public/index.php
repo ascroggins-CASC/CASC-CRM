@@ -380,6 +380,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     $libraryRequest=$page==='field-groups' && in_array($_POST['action']??'', ['create-group','duplicate-group','archive-group','restore-group'],true);
     $mappingRequest = in_array($_POST['action'] ?? '', ['save-field-mapping','validate-field-mapping','preview-field-mapping'], true) && in_array($page, ['application-form','recruitment-form'], true);
     $editorChoicesRequest = in_array($_POST['action'] ?? '',['editor-list-choices','editor-choice-page'],true) && in_array($page, ['application-form', 'recruitment-form','scholarship-form','employment-form','field-group'], true);
+    $listCsvRequest = $page === 'validation-list-edit' && ($_POST['action'] ?? '') === 'read-list-csv';
     $listPageRequest = ($_POST['action'] ?? '') === 'list-choice-page' && $page === 'validation-list-edit';
     $choiceSearchRequest = ($_POST['action'] ?? '') === 'search-form-choices' && in_array($page, ['application-form','recruitment-form','application-form-preview','recruitment-form-preview','application-edit','inquiry-new','scholarship-form','employment-form','scholarship-form-preview','employment-form-preview','field-group','field-group-preview'], true);
     $createFormRequest = in_array($page, ['application-forms', 'recruitment-forms','scholarship-forms','employment-forms'], true) && ($_POST['action'] ?? '') === 'create-form';
@@ -402,7 +403,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     $inquiryRequest = ($_POST['action'] ?? '') === 'record-inquiry' && $page === 'inquiry-new';
     $followupRequest = ($_POST['action'] ?? '') === 'update-inquiry' && $page === 'inquiry';
     $linkRequest = $page === 'prospect-link-preview' && $isAdmin && in_array($_POST['action'] ?? '', ['preview-match', 'preview-link'], true);
-    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
+    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$listCsvRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
         http_response_code(403);
         exit('This action is not allowed for your role or session.');
     }
@@ -630,6 +631,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
             header('Location: ' . page_url('inquiry', $inquiryId) . '&saved=1', true, 303);
             exit;
         }
+        if ($listCsvRequest) {
+            require_once dirname(__DIR__) . '/modules/ValidationLists/ChoiceCsv.php';
+            $result = \App\Modules\ValidationLists\ChoiceCsv::read($_FILES['choices_csv'] ?? null, $_POST['column_mapping'] ?? null);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($result, JSON_THROW_ON_ERROR);
+            exit;
+        }
         if ($listRequest) {
             $raw = $_POST['list'] ?? '';
             if (!is_string($raw) || strlen($raw) > 1000000) { throw new ApplicationValidation(['The list is too large.']); }
@@ -671,7 +679,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
         http_response_code($status);
         if ($apiRequest) { $apiResult = ['success' => false, 'message' => $error->getMessage()]; }
         if ($userRequest) { $userErrors = [$error->getMessage()]; }
-        if ($deleteListRequest || $mappingRequest || $schemaRequest || $listRequest || $explorerRequest || $editorChoicesRequest || $choiceSearchRequest || $listPageRequest) {
+        if ($deleteListRequest || $mappingRequest || $schemaRequest || $listRequest || $explorerRequest || $editorChoicesRequest || $choiceSearchRequest || $listPageRequest || $listCsvRequest) {
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['error' => $error->getMessage()]);
             exit;
