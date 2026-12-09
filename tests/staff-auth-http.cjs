@@ -67,6 +67,37 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
     existingSession.cookie=admin.cookie.replace(/^cocampus_staff=/,'best_crm_staff=');
     assert.equal((await existingSession.request('/?page=work')).status,200,'The old staff session was lost after the rename');
     page=await admin.request('/?page=work');assert.equal(page.status,200);assert.match(page.body,/Synthetic Admin/);assert.match(page.body,/Sign out/);
+    assert.match(page.body, /id="session-warning"/);
+    const policyRoute = '/?page=crm-config&tab=sessions';
+    const sessionRoute = '/?page=session-status';
+    assert.equal((await new Browser().request(sessionRoute)).status,401);
+    const policyPage = await admin.request(policyRoute);
+    assert.equal(policyPage.status,200);
+    assert.match(policyPage.body, /Session timeouts/);
+    assert.match(policyPage.body, /name="staff_idle"[^>]*value="60"/);
+    const policy = {
+        action:'save-session-policy', csrf:field(policyPage.body,'csrf'), revision:field(policyPage.body,'revision'),
+        staff_idle:'10', staff_maximum:'90', applicant_maximum:'20', warning:'2',
+    };
+    assert.equal((await admin.request(policyRoute,{...policy,csrf:'invalid'})).status,403);
+    assert.equal((await admin.request(policyRoute,{...policy,warning:'20'})).status,422);
+    assert.equal((await admin.request(policyRoute,policy)).status,303);
+    assert.equal((await admin.request(policyRoute,policy)).status,409);
+    assert.equal(JSON.parse((await admin.request(sessionRoute)).body).warning,300,'New settings changed an active session');
+
+    const newSession = new Browser();
+    assert.equal((await newSession.login('admin')).status,303);
+    const newPage = await newSession.request('/?page=work');
+    const newToken = field(newPage.body,'csrf');
+    const initial = JSON.parse((await newSession.request(sessionRoute)).body);
+    assert.equal(initial.warning,120);
+    assert.ok(initial.remaining >= 598 && initial.remaining <= 600);
+    await new Promise(resolve=>setTimeout(resolve,1200));
+    const checked = JSON.parse((await newSession.request(sessionRoute)).body);
+    assert.ok(checked.remaining < initial.remaining,'Checking the session extended staff inactivity');
+    assert.equal((await newSession.request(sessionRoute,{csrf:'invalid'})).status,403);
+    const renewed = JSON.parse((await newSession.request(sessionRoute,{csrf:newToken})).body);
+    assert.ok(renewed.remaining > checked.remaining,'Stay signed in did not extend the idle session');
     const listCreated=await admin.request('/?page=validation-list-edit',{action:'save-list',csrf:await admin.csrf(),revision:'0',list:JSON.stringify({name:'Synthetic attribution list',description:'',source:'local',resource:'',items:[],createdBy:{name:'Forged'},createdAt:'1999-01-01T00:00:00Z'})});
     assert.equal(listCreated.status,200);
     const auditEditor=await admin.request('/'+JSON.parse(listCreated.body).url);
@@ -168,6 +199,8 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
         assert.doesNotMatch((await member.request('/?page=work')).body,/aria-label="Administration"/,'Normal staff sees Administration navigation');
         for(const allowed of pages)assert.equal((await member.request('/?page='+allowed)).status,200,role+' '+allowed);
         assert.equal((await member.request('/?page=users')).status,403);
+        assert.equal((await member.request(policyRoute)).status,403);
+        assert.equal((await member.request(policyRoute,{...policy,csrf:await member.csrf()})).status,403);
         assert.equal((await member.request('/?page=api-config',{action:'test-api',csrf:await member.csrf()})).status,403,'Department role can run global connection tests');
         if(httpsStaff && role==='admissions_admin'){
             assert.equal((await member.request('/?page=api-config&connection=new',{action:'save-api',csrf:await member.csrf(),config_revision:'new'})).status,403);

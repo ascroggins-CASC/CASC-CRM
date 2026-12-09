@@ -39,6 +39,23 @@ if (!\App\Core\StaffAuth::enabled() && \App\Core\StaffAuth::isFpmRequest()) {
 }
 try {
     DemoAccess::start();
+    if (($_GET['page'] ?? '') === 'session-status'
+        && in_array(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), ['/', '/index.php'], true)) {
+        header('Cache-Control: no-store');
+        header('Content-Type: application/json; charset=utf-8');
+        if (!\App\Core\StaffAuth::enabled()) { http_response_code(401); echo '{}'; exit; }
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        if (!in_array($method, ['GET', 'POST'], true)) { header('Allow: GET, POST'); http_response_code(405); echo '{}'; exit; }
+        $status = \App\Core\StaffAuth::sessionStatus();
+        if ($status === null) { http_response_code(401); echo '{}'; exit; }
+        if ($method === 'POST') {
+            if (!\App\Core\StaffAuth::verifyToken($_POST['csrf'] ?? null)) { http_response_code(403); echo '{}'; exit; }
+            if ($status['extendable']) { $status = \App\Core\StaffAuth::sessionStatus(true); }
+            if ($status === null) { http_response_code(401); echo '{}'; exit; }
+        }
+        echo json_encode($status, JSON_THROW_ON_ERROR);
+        exit;
+    }
     if (\App\Core\StaffAuth::enabled()) { \App\Core\StaffAuth::requireUser(); }
 } catch (\RuntimeException) { http_response_code(503); exit('Staff sign-in storage is unavailable. Please contact the CRM administrator.'); }
 \App\Core\SampleData::apply();
@@ -137,7 +154,7 @@ if ($page !== 'forbidden' && !isset($pages[$page])) {
     $page = 'not-found';
 }
 if ($page === 'crm-config' && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true)
-    && ($_GET['tab'] ?? '') !== 'modules') {
+    && !in_array($_GET['tab'] ?? '', ['modules', 'sessions'], true)) {
     header('Location: ' . page_url('theme'), true, 302);
     exit;
 }
@@ -375,6 +392,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     }
     $eventRequest = $page==='event-edit' && ($_POST['action']??'')==='save-event';
     $applicationImportRequest=$page==='application-import' && ($_POST['action']??'')==='prepare-application-import' && $isAdmin && \App\Core\StaffAuth::user()!==null;
+    $sessionSettingsRequest = $page === 'crm-config' && $isAdmin && ($_GET['tab'] ?? '') === 'sessions'
+        && ($_POST['action'] ?? '') === 'save-session-policy';
     $crmConfigRequest = $page === 'crm-config' && $isAdmin && ($_POST['action'] ?? '') === 'save-crm-config';
     $schemaRequest = ($_POST['action'] ?? '') === 'save-form' && in_array($page, ['application-form', 'recruitment-form','scholarship-form','employment-form','field-group'], true);
     $libraryRequest=$page==='field-groups' && in_array($_POST['action']??'', ['create-group','duplicate-group','archive-group','restore-group'],true);
@@ -403,7 +422,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     $inquiryRequest = ($_POST['action'] ?? '') === 'record-inquiry' && $page === 'inquiry-new';
     $followupRequest = ($_POST['action'] ?? '') === 'update-inquiry' && $page === 'inquiry';
     $linkRequest = $page === 'prospect-link-preview' && $isAdmin && in_array($_POST['action'] ?? '', ['preview-match', 'preview-link'], true);
-    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$listCsvRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
+    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$sessionSettingsRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$listCsvRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
         http_response_code(403);
         exit('This action is not allowed for your role or session.');
     }
@@ -437,6 +456,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
         if ($eventRequest) {
             \App\Modules\Recruiting\EventPlans::save($id, $_POST, $_FILES);
             header('Location: '.page_url('recruiting-events').'&saved=1',true,303);exit;
+        }
+        if ($sessionSettingsRequest) {
+            \App\Core\SessionPolicy::save($_POST);
+            header('Location: ' . page_url('crm-config') . '&tab=sessions&saved=1', true, 303);
+            exit;
         }
         if ($crmConfigRequest) {
             \App\Core\CrmModules::save($_POST);
@@ -708,6 +732,7 @@ if ($formHubModule !== null && !in_array($page, ['forbidden','not-found'], true)
     $title = 'Form Editor';
     $viewName = 'index';
 }
+if ($page === 'crm-config' && ($_GET['tab'] ?? '') === 'sessions') { $viewName = 'sessions'; }
 if ($page === 'password') { $viewName = 'password'; }
 if ($page === 'profile') { $viewName = 'profile'; }
 if ($page === 'application-start') { $viewName = 'start'; }

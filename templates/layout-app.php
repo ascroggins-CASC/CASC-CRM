@@ -33,6 +33,7 @@
     <?php if($page==='recruiting'): ?><script src="static/js/recruitment-tabs.js" defer></script><?php endif; ?>
     <?php if (in_array($page, ['application-form-preview', 'recruitment-form-preview','scholarship-form-preview','employment-form-preview','field-group-preview'], true)): ?><script src="static/js/form-preview.js" defer></script><?php endif; ?>
     <?php if (in_array($page, ['form-editor','application-forms', 'recruitment-forms','scholarship-forms','employment-forms'], true)): ?><script src="static/js/form-list.js" defer></script><?php endif; ?>
+    <?php if ($signedInUser): ?><link rel="stylesheet" href="static/css/session-warning.css"><?php endif; ?>
     <?php if ($signedInUser && $page !== 'profile'): ?><script src="static/js/profile.js" defer></script><?php endif; ?>
     <?php if ($applicationPage || $recruitmentPage || $additionalFormModule !== null): ?>
         <link rel="stylesheet" href="static/css/applications.css">
@@ -55,6 +56,10 @@
         require_once dirname(__DIR__) . '/modules/Signin/ApplicantRegistrationForm.php';
         require dirname(__DIR__) . '/modules/Signin/views/applicant-registration-editor.php';
     ?></main>
+<?php if ($signedInUser && ($sessionWarning = \App\Core\StaffAuth::sessionStatus()) !== null): ?>
+    <?php $sessionStatusUrl = page_url('session-status'); $sessionSignIn = './login.php'; $sessionCsrf = \App\Core\StaffAuth::csrf(); ?>
+    <?php require __DIR__ . '/session-warning.php'; ?>
+<?php endif; ?>
 </body>
 </html>
 <?php return; endif; ?>
@@ -125,8 +130,8 @@
                     <section class="configuration-panel" aria-label="<?= e($configurationPanelLabel) ?> settings">
                         <?php if ($inSiteManagement): ?>
                             <nav class="form-mapping-tabs" aria-label="Site Management">
-                                <?php foreach ($siteManagementTabs as $destination => $label): if (!$canView($destination)) { continue; } ?>
-                                    <a href="<?= e(page_url($destination) . ($destination === 'crm-config' ? '&tab=modules' : '')) ?>"<?= $page === $destination ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+                                <?php foreach ($siteManagementTabs as $key => [$destination, $tab, $label]): if (!$canView($destination)) { continue; } ?>
+                                    <a href="<?= e(page_url($destination) . ($tab !== '' ? '&tab=' . $tab : '')) ?>"<?= $siteTab === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
                                 <?php endforeach; ?>
                             </nav>
                         <?php endif; ?>
@@ -144,6 +149,10 @@
     <div class="profile-dialog-head"><h2 id="profile-dialog-title">Edit profile</h2><button type="button" class="icon-btn" data-profile-close aria-label="Close profile editor"><?= icon('close') ?></button></div>
     <?php require __DIR__ . '/profile-fields.php'; ?>
 </dialog>
+<?php endif; ?>
+<?php if ($signedInUser && ($sessionWarning = \App\Core\StaffAuth::sessionStatus()) !== null): ?>
+    <?php $sessionStatusUrl = page_url('session-status'); $sessionSignIn = './login.php'; $sessionCsrf = \App\Core\StaffAuth::csrf(); ?>
+    <?php require __DIR__ . '/session-warning.php'; ?>
 <?php endif; ?>
 </body>
 </html>

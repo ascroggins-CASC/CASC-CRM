@@ -4,11 +4,13 @@ declare(strict_types=1);
 namespace App\Modules\Signin;
 
 use App\Core\Database;
+use App\Core\SessionPolicy;
 use PDO;
 use PDOException;
 use RuntimeException;
 
 require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/SessionPolicy.php';
 
 final class ApplicantAccounts
 {
@@ -27,6 +29,7 @@ final class ApplicantAccounts
         session_name('cocampus_applicant');
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
+        ini_set('session.gc_maxlifetime', (string) (SessionPolicy::MAX_MINUTES * 60));
         session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/applicant.php', 'secure' => true]);
         if (!session_start()) {
             throw new RuntimeException('Applicant sessions are unavailable.', 503);
@@ -99,14 +102,23 @@ final class ApplicantAccounts
 
     public static function signIn(string $id): void
     {
+        $policy = SessionPolicy::current()['values'];
         session_regenerate_id(true);
-        $_SESSION = ['applicant_account' => ['id' => $id, 'expires' => time() + 3600]];
+        $_SESSION = ['applicant_account' => ['id' => $id,
+            'expires' => time() + $policy['applicant_maximum'] * 60, 'warning' => $policy['warning'] * 60]];
+    }
+
+    public static function sessionStatus(): array
+    {
+        $account = $_SESSION['applicant_account'] ?? [];
+        return ['remaining' => max(0, ($account['expires'] ?? 0) - time()),
+            'warning' => $account['warning'] ?? SessionPolicy::DEFAULTS['warning'] * 60, 'extendable' => false];
     }
 
     public static function user(): ?array
     {
         $account = $_SESSION['applicant_account'] ?? [];
-        if (($account['expires'] ?? 0) < time()) {
+        if (self::sessionStatus()['remaining'] === 0) {
             return null;
         }
         $select = Database::connect()->prepare('SELECT p.id, p.first_name, p.last_name FROM people p JOIN applicant_accounts a ON a.person_id = p.id WHERE p.id = ?');

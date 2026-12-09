@@ -1,6 +1,11 @@
 <?php
-$siteManagementTabs = ['theme' => 'Theme', 'crm-config' => 'Modules'];
-$inSiteManagement = isset($siteManagementTabs[$page]);
+$siteManagementTabs = [
+    'theme' => ['theme', '', 'Theme'],
+    'modules' => ['crm-config', 'modules', 'Modules'],
+    'sessions' => ['crm-config', 'sessions', 'Session timeouts'],
+];
+$siteTab = $page === 'crm-config' ? (($_GET['tab'] ?? '') === 'sessions' ? 'sessions' : 'modules') : $page;
+$inSiteManagement = isset($siteManagementTabs[$siteTab]);
 $activeConfiguration = $inSiteManagement ? 'site' : ($applicantSigninSettings ? 'applicant' : $page);
 $configurationTabs = [
     'site' => ['theme', 'Site Management', 'settings'],
@@ -9,7 +14,7 @@ $configurationTabs = [
     'applicant' => ['signin', 'Applicant sign-in', 'users'],
     'api-config' => ['api-config', 'API connections', 'api-config'],
 ];
-$configurationPanelLabel = $inSiteManagement ? $siteManagementTabs[$page] : $configurationTabs[$activeConfiguration][1];
+$configurationPanelLabel = $inSiteManagement ? $siteManagementTabs[$siteTab][2] : $configurationTabs[$activeConfiguration][1];
 ?>
 <div class="configuration-heading"><p class="eyebrow">ADMINISTRATION</p><h1>CRM Configuration</h1></div>
 <nav class="configuration-tabs" aria-label="CRM Configuration">

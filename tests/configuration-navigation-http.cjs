@@ -54,7 +54,7 @@ const catalog = {admissions: 'application', recruitment: 'recruitment', scholars
     const landing = await request('?page=crm-config');
     assert.equal(landing.status, 302);
     assert.equal(landing.location, './?page=theme');
-    for (const page of ['crm-config&tab=modules','theme','email','signin','signin&tab=applicant','api-config']) {
+    for (const page of ['crm-config&tab=modules','crm-config&tab=sessions','theme','email','signin','signin&tab=applicant','api-config']) {
         const config = await request('?page=' + page);
         assert.equal(config.status, 200);
         const tabs = config.body.match(/<nav class="configuration-tabs"[\s\S]*?<\/nav>/)[0];
@@ -62,10 +62,10 @@ const catalog = {admissions: 'application', recruitment: 'recruitment', scholars
         for (const label of ['Site Management', 'Google sign-in', 'Applicant sign-in']) assert.ok(tabs.includes('<span>' + label + '</span>'));
         assert.doesNotMatch(tabs, /<span>(Theme|Modules)<\/span>/);
         const siteTabs = config.body.match(/<nav[^>]+aria-label="Site Management"[\s\S]*?<\/nav>/)?.[0];
-        if (page === 'crm-config&tab=modules' || page === 'theme') {
+        if (page.startsWith('crm-config&tab=') || page === 'theme') {
             assert.match(tabs, /page=theme" aria-current="true"/);
             assert.match(siteTabs, /page=crm-config&amp;tab=modules"[^>]*>Modules/);
-            assert.deepEqual([...siteTabs.matchAll(/<a\b[^>]*>([^<]+)<\/a>/g)].map(match => match[1]), ['Theme', 'Modules']);
+            assert.deepEqual([...siteTabs.matchAll(/<a\b[^>]*>([^<]+)<\/a>/g)].map(match => match[1]), ['Theme', 'Modules', 'Session timeouts']);
             assert.ok(siteTabs.includes('page=' + page.replace('&', '&amp;') + '" aria-current="page"'));
         } else {
             assert.equal(siteTabs, undefined);
@@ -82,7 +82,7 @@ const catalog = {admissions: 'application', recruitment: 'recruitment', scholars
         for (const removed of ['theme','email','signin','api-config']) assert.ok(!sidebar.includes('page=' + removed));
     }
     await role('admissions_admin');
-    for (const page of ['crm-config','crm-config&tab=modules','theme','email','signin','signin&tab=applicant','api-config']) {
+    for (const page of ['crm-config','crm-config&tab=modules','crm-config&tab=sessions','theme','email','signin','signin&tab=applicant','api-config']) {
         assert.equal((await request('?page=' + page)).status, 403);
         assert.equal((await request('?page=' + page, {action:'save-crm-config', csrf:await token()})).status, 403);
     }

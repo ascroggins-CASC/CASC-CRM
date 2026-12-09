@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace App\Core;
 require_once dirname(__DIR__, 2) . '/modules/Users/StaffUsers.php';
 require_once __DIR__ . '/LanPreview.php';
+require_once __DIR__ . '/SessionPolicy.php';
 use App\Modules\Users\StaffUsers;
 
 final class StaffAuth
@@ -21,7 +22,7 @@ final class StaffAuth
         session_name(!isset($_COOKIE[$cookie]) && isset($_COOKIE[$legacyCookie]) ? $legacyCookie : $cookie);
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
-        ini_set('session.gc_maxlifetime', '43200');
+        ini_set('session.gc_maxlifetime', (string) (SessionPolicy::MAX_MINUTES * 60));
         session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict', 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
         if (!session_start()) { throw new \RuntimeException('Sign-in session could not start.', 503); }
         $_SESSION['staff_csrf'] ??= bin2hex(random_bytes(32));
@@ -38,28 +39,43 @@ final class StaffAuth
         // An HTTP request header would be prefixed with HTTP_ and is never consulted here.
         return $sapi === 'fpm-fcgi' && $https === 'on' && ($poolSetting === '1' || $siteSetting === '1');
     }
-    public static function user(): ?array
+    public static function user(bool $touch = true): ?array
     {
         if (session_status() !== PHP_SESSION_ACTIVE || !is_array($_SESSION['staff_auth'] ?? null)) { return null; }
         $session = $_SESSION['staff_auth'];
         $user = is_string($session['id'] ?? null) ? StaffUsers::get($session['id']) : null;
         if (!$user || !$user['active'] || $user['auth_version'] !== ($session['version'] ?? null)
             || !is_int($session['started'] ?? null) || !is_int($session['seen'] ?? null)
-            || time() - $session['seen'] > 3600 || time() - $session['started'] > 43200) {
+            || self::window($session)['remaining'] <= 0) {
             self::logout(); return null;
         }
-        $_SESSION['staff_auth']['seen'] = time();
+        if ($touch) { $_SESSION['staff_auth']['seen'] = time(); }
         return $user;
     }
+    private static function window(array $session): array
+    {
+        $policy = $session['policy'] ?? SessionPolicy::DEFAULTS;
+        $idle = $session['seen'] + $policy['staff_idle'] * 60;
+        $maximum = $session['started'] + $policy['staff_maximum'] * 60;
+        return ['remaining' => max(0, min($idle, $maximum) - time()),
+            'warning' => $policy['warning'] * 60, 'extendable' => $idle < $maximum];
+    }
+
+    public static function sessionStatus(bool $touch = false): ?array
+    {
+        return self::user($touch) === null ? null : self::window($_SESSION['staff_auth']);
+    }
+
     public static function csrf(): string { return session_status() === PHP_SESSION_ACTIVE ? ($_SESSION['staff_csrf'] ?? '') : ''; }
     public static function verifyToken(mixed $token): bool { return is_string($token) && self::csrf() !== '' && hash_equals(self::csrf(), $token); }
     public static function login(string $username, string $password): bool
     {
         $user = StaffUsers::authenticate($username, $password, $_SERVER['REMOTE_ADDR'] ?? '');
         if (!$user) { return false; }
+        $policy = SessionPolicy::current()['values'];
         $_SESSION = [];
         session_regenerate_id(true);
-        $_SESSION['staff_auth'] = ['id' => $user['id'], 'version' => $user['auth_version'], 'started' => time(), 'seen' => time()];
+        $_SESSION['staff_auth'] = ['id' => $user['id'], 'version' => $user['auth_version'], 'started' => time(), 'seen' => time(), 'policy' => $policy];
         $_SESSION['staff_csrf'] = bin2hex(random_bytes(32));
         $_SESSION['staff_role'] = $user['roles'][0];
         return true;
@@ -100,8 +116,9 @@ final class StaffAuth
     }
     public static function changedPassword(array $user): void
     {
+        $policy = $_SESSION['staff_auth']['policy'] ?? SessionPolicy::DEFAULTS;
         session_regenerate_id(true);
-        $_SESSION['staff_auth'] = ['id' => $user['id'], 'version' => $user['auth_version'], 'started' => time(), 'seen' => time()];
+        $_SESSION['staff_auth'] = ['id' => $user['id'], 'version' => $user['auth_version'], 'started' => time(), 'seen' => time(), 'policy' => $policy];
         $_SESSION['staff_csrf'] = bin2hex(random_bytes(32));
     }
 }
