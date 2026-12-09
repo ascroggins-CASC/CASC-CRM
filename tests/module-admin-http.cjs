@@ -94,8 +94,8 @@ async function saveList(id, list) { return request('?page=validation-list-edit' 
                 assert.equal((await request('?page=validation-list-edit&id=terms',{...pageFields,csrf:'invalid'})).status,403);
                 assert.equal((await request('?page=validation-list-edit', {action:'api-resources',csrf:await token(),connection:'../ethos.local'})).status,500);
                 assert.match(response.body, /id="load-api-choices"/);
-                const mappingCard = response.body.match(/<section[^>]*id="api-field-mapping"[\s\S]*?<\/section>/);
-                assert.ok(mappingCard);assert.match(mappingCard[0],/Save mapping &amp; load choices/);
+                assert.match(response.body, /id="load-api-resources"[^>]*hidden>Retry loading resources/);
+                assert.match(response.body, /id="api-preview-panel"[\s\S]*id="api-preview-table"[\s\S]*id="api-mapping-actions"[\s\S]*Save mapping &amp; load choices[\s\S]*id="api-import-status" role="status"/);
                 assert.doesNotMatch(response.body.match(/<section[^>]*id="validation-list-choices"[\s\S]*?<\/section>/)[0],/id="load-api-choices"/);
                 assert.doesNotMatch(response.body,/id="reference-import-form"/);
                 assert.equal((await request('?page=validation-list-edit', {action:'load-list-choices',csrf:'invalid',revision:'0',list:'{}'})).status,403);

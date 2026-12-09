@@ -32,6 +32,7 @@
     function syncCatalogLock() {
         var locked = source.value === 'api' && !!saved.syncedAt;
         loadCatalogButton.disabled = locked || !liveEnabled || !!catalogRequest;
+        if (locked || !liveEnabled || source.value !== 'api') { loadCatalogButton.hidden = true; }
         if (locked) {
             if (resourceSearch) { resourceSearch.disabled = true; }
             searchStatus.textContent = 'This imported list\u2019s API resource is locked. Create a new validation list to use a different resource.';
@@ -46,7 +47,7 @@
     function showUnloadedCatalog() {
         renderResourceOptions([], currentSavedResource());
         catalogLoading(false);
-        searchStatus.textContent = liveEnabled ? 'Select Load API resources to fetch the catalog.' : 'Live API discovery is unavailable in this session.';
+        searchStatus.textContent = liveEnabled ? '' : 'Live API discovery is unavailable in this session.';
         syncCatalogLock();
     }
     async function request(action, fields) {
@@ -97,6 +98,8 @@
     }, true);
     var mappingKeys = ['code', 'label', 'description', 'active'];
     var fields = [], fieldValues = {}, fieldsLoaded = false;
+    var columnMappings = [];
+    var roles = {code:'Choice code', label:'Display label', description:'Help text', active:'Availability field'};
     var pendingMapping = saved.mapping || ((resource.value === 'academic-periods' || resource.value === 'academic-programs') ? {code:'/code',label:'/title',description:'',active:'',activeValue:''} : {});
     function mappingState() {
         var state = {};
@@ -113,6 +116,8 @@
     function renderAvailabilityValues() {
         var field = document.getElementById('map-active').value;
         var select = document.getElementById('map-active-value');
+        var availability = document.getElementById('api-availability-value');
+        if (availability) { availability.hidden = !field; }
         var previous = pendingMapping.active === field ? (pendingMapping.activeValue || '') : '';
         var values = fieldValues[field] || [];
         select.replaceChildren(); option(select, '', field ? 'Choose a value' : 'Choose an availability field first');
@@ -173,8 +178,37 @@
             return !technical;
         });
     }
+    function syncColumnMappings() {
+        columnMappings.forEach(function (entry) {
+            var matches = mappingKeys.filter(function (key) { return pendingMapping[key] === entry.path; });
+            var select = entry.select;
+            select.replaceChildren();
+            option(select, '', 'Unmapped');
+            mappingKeys.forEach(function (key) {
+                if (key !== 'code' || !saved.syncedAt || matches.includes(key)) { option(select, key, roles[key]); }
+            });
+            if (matches.length > 1) { option(select, 'multiple', 'Multiple mappings'); }
+            select.value = matches.length > 1 ? 'multiple' : (matches[0] || '');
+            select.disabled = !!saved.syncedAt && matches.includes('code');
+        });
+    }
+
+    function mapColumn(path, role) {
+        if (role === 'multiple' || (saved.syncedAt && (role === 'code' || pendingMapping.code === path))) { return; }
+        var previousAvailability = pendingMapping.active;
+        mappingKeys.forEach(function (key) {
+            if (pendingMapping[key] === path) { pendingMapping[key] = ''; }
+        });
+        if (role) { pendingMapping[role] = path; }
+        if (pendingMapping.active !== previousAvailability) { pendingMapping.activeValue = ''; }
+        renderMappings();
+        syncColumnMappings();
+        document.getElementById('list-save-state').textContent = 'Unsaved changes';
+    }
+
     function renderTable(result) {
         tableBox.replaceChildren();
+        columnMappings = [];
         var simpleColumns = displayColumns(result);
         var columns = showAllColumns.checked ? result.columns : simpleColumns;
         var hiddenCount = result.columns.length - simpleColumns.length;
@@ -188,7 +222,23 @@
         var table = document.createElement('table'); table.className = 'table';
         var caption = document.createElement('caption'); caption.className = 'sr-only'; caption.textContent = resource.value + ' sample rows'; table.appendChild(caption);
         var head = document.createElement('thead'), headings = document.createElement('tr');
-        columns.forEach(function (column) { var th = document.createElement('th'); th.scope = 'col'; th.textContent = column; headings.appendChild(th); });
+        columns.forEach(function (column) {
+            var th = document.createElement('th');
+            th.scope = 'col';
+            var path = '/' + column.replace(/~/g, '~0').replace(/\//g, '~1');
+            if ((result.fields || []).includes(path)) {
+                var select = document.createElement('select');
+                select.setAttribute('aria-label', 'Mapping for ' + column);
+                select.addEventListener('change', function () { mapColumn(path, select.value); });
+                th.appendChild(select);
+                columnMappings.push({path:path, select:select});
+            }
+            var label = document.createElement('div');
+            label.textContent = column;
+            th.appendChild(label);
+            headings.appendChild(th);
+        });
+        syncColumnMappings();
         head.appendChild(headings); table.appendChild(head);
         var body = document.createElement('tbody');
         result.rows.forEach(function (row) {
@@ -218,6 +268,8 @@
             }
             renderMappings();
             lastPreview = result; renderTable(result);
+            if (sample) { sample.open = true; }
+            form.dataset.apiSourceCount = result.total || '';
             status.textContent = 'Showing ' + result.rows.length + ' rows' + (result.total ? ' of ' + result.total : '') + (result.mediaType ? ' · ' + result.mediaType : '') + '. Previews are cached for two minutes.';
             if (result.order === 'startOn-desc') { status.textContent += ' Newest start dates first.'; }
             else if (result.order === 'api-reversed') { status.textContent += ' Last records in reverse API order; chronological order is not provided.'; }
@@ -239,6 +291,7 @@
         if (resources && !force) { return; }
         if (catalogRequest) { return catalogRequest; }
         loadCatalogButton.disabled = true;
+        loadCatalogButton.hidden = true;
         var previous = resource.value || currentSavedResource();
         var epoch = connectionEpoch;
         if (!liveEnabled) { showUnloadedCatalog(); return; }
@@ -259,7 +312,10 @@
                 renderMappings();
                 if (source.value === 'api' && !saved.id && !saved.paged) { await preview(); }
             } catch (error) {
-                if (epoch === connectionEpoch) { searchStatus.textContent = error.message + ' Select Load API resources to retry.'; }
+                if (epoch === connectionEpoch && source.value === 'api') {
+                    searchStatus.textContent = error.message;
+                    loadCatalogButton.hidden = false;
+                }
             }
             finally { if (epoch === connectionEpoch) { catalogLoading(false); catalogRequest = null; syncCatalogLock(); } }
         })();
@@ -267,18 +323,22 @@
     }
     source.addEventListener('change', function () { load(false); });
     resource.addEventListener('change', function () {
+        delete form.dataset.apiSourceCount;
         fields = []; fieldValues = {}; fieldsLoaded = false; pendingMapping = resource.value === saved.resource && saved.mapping ? saved.mapping : {};
         renderMappings(); preview();
     });
     if (connection) { connection.addEventListener('change', function () {
+        delete form.dataset.apiSourceCount;
         connectionEpoch++; sequence++; catalogRequest = null; resources = null; fields = []; fieldValues = {}; fieldsLoaded = false; pendingMapping = {};
         reload.disabled = !liveEnabled;
         if (resourceSearch) { clearTimeout(searchTimer); searchSequence++; resourceSearch.value = ''; searchStatus.textContent = ''; }
         resource.replaceChildren(); option(resource, '', 'Choose an API resource'); resource.value = '';
         lastPreview = null; tableBox.replaceChildren(); renderMappings(); document.getElementById('list-save-state').textContent = 'Unsaved changes';
-        if (saved.id || saved.paged) { showUnloadedCatalog(); } else { load(true); }
+        load(false);
     }); }
-    loadCatalogButton.addEventListener('click', function () { load(true); });
+    loadCatalogButton.addEventListener('click', function () {
+        if (!loadCatalogButton.hidden && !loadCatalogButton.disabled) { load(true); }
+    });
     reload.addEventListener('click', function () {
         if (sample) { sample.open = true; }
         preview(true);
@@ -291,11 +351,10 @@
         if (bootstrap?.preview && resource.value === bootstrap.previewResource) {
             fields = bootstrap.preview.fields || []; fieldValues = bootstrap.preview.fieldValues || {}; fieldsLoaded = true;
             lastPreview = bootstrap.preview; renderMappings(); renderTable(lastPreview);
+            form.dataset.apiSourceCount = lastPreview.total || '';
             status.textContent = 'Showing the cached sample. Refresh to fetch the latest rows.';
             reload.textContent = 'Refresh API sample';
         }
-        loadCatalogButton.disabled = !liveEnabled;
-        reload.disabled = !liveEnabled;
-    } else { load(false); }
-    syncCatalogLock();
+    }
+    load(false);
 })();

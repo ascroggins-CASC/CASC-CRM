@@ -20,7 +20,7 @@ function setup(source, id, usedCodes = [], runtime = {}) {
     elements['validation-list-data'].textContent = JSON.stringify(list); elements['list-source'].value = source;
     elements['api-connection'] = Object.assign(node(), {value:'ethos-default',selectedOptions:[{dataset:{sis:'colleague'}}]});
     for (const id of ['open-list-csv','cancel-list-csv','list-csv-import','list-csv-file','list-csv-status','list-csv-add',
-        'list-csv-mapping','list-csv-columns','list-csv-rows','api-connection-field']) elements[id]=node();
+        'list-csv-mapping','list-csv-columns','list-csv-rows','api-connection-field','api-import-status']) elements[id]=node();
     const csvDialog=elements['list-csv-import'];
     csvDialog.showModal=()=>{csvDialog.open=true;};
     csvDialog.close=()=>{csvDialog.open=false;};
@@ -136,11 +136,13 @@ console.log('Choice removal controls passed: saved unused codes removable, used/
     }});
     const e=loading.elements,button=e['load-api-choices'],form=e['validation-list-form'];
     assert.equal(button.hidden,false);assert.equal(custom.elements['load-api-choices'].hidden,true);
-    e['list-name'].value='Terms';e['api-resource'].value='academic-periods';
+    e['list-name'].value='Colleges';e['api-resource'].value='educational-institutions';
+    form.dataset.apiSourceCount='49129';
     form.dataset.apiMapping=JSON.stringify({code:'/code',label:'/title',description:'',active:'',activeValue:''});
     const description=e['validation-list-items'].children[0].children[2].children[0];description.value='Pending local help';description.listeners.input();
     const pending=form.listeners.submit({preventDefault(){},submitter:button});
     assert.equal(payload.action,'load-list-choices');
+    assert.match(e['api-import-status'].textContent,/Large import in progress.*49,129 source records.*several minutes/);
     assert.equal(JSON.parse(payload.list).items[0].description,'Pending local help');
     assert.equal(JSON.parse(payload.list).mapping.label,'/title');
     assert.equal(button.disabled,true);assert.equal(e['list-name'].disabled,true);
@@ -148,6 +150,7 @@ console.log('Choice removal controls passed: saved unused codes removable, used/
     finish({ok:false,json:async()=>({error:'Synthetic API failure'})});await pending;
     assert.equal(button.disabled,false);assert.equal(e['list-name'].disabled,false);assert.equal(e['add-list-choice'].disabled,true);
     assert.equal(description.value,'Pending local help');assert.equal(e['list-error'].hidden,false);
+    assert.equal(e['api-import-status'].textContent,'Synthetic API failure');
     await form.listeners.submit({preventDefault(){},submitter:button});
     assert.match(loading.events.location,/#validation-list-choices$/);
     console.log('Choice loading UI passed: current mappings/edits, duplicate protection, failure recovery, control states, and return to populated choices.');

@@ -20,7 +20,6 @@
     <?php endif; ?>
     <link rel="icon" href="<?= e($siteTheme['favicon'] ?? 'static/favicon.svg') ?>">
     <link rel="stylesheet" href="static/css/app.css">
-    <?php $validationAssetVersion = '20261208-1'; ?>
     <?php $useVersionedCrmStyles = $page === 'validation-list-edit' || ($page === 'signin' && ($_GET['tab'] ?? '') === 'applicant'); ?>
     <link rel="stylesheet" href="static/css/crm.css<?= $useVersionedCrmStyles ? '?v=' . filemtime(dirname(__DIR__) . '/public/static/css/crm.css') : '' ?>">
     <style id="saved-site-theme"><?= \App\Modules\Theme\ThemeSettings::css() ?></style>
@@ -43,7 +42,7 @@
         <script src="static/js/choice-search.js" defer></script>
         <script src="static/js/form-steps.js" defer></script>
         <?php if (in_array($page, ['application-form', 'recruitment-form','scholarship-form','employment-form','field-group'], true)): ?><script src="static/js/choice-customizer.js" defer></script><script src="static/js/field-groups.js" defer></script><script src="static/js/form-editor.js" defer></script><script src="static/js/form-mapping.js" defer></script><?php endif; ?>
-        <?php if ($page === 'validation-list-edit'): ?><script src="static/js/validation-lists.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/validation-lists.js') ?>" defer></script><script src="static/js/api-resource-explorer.js?v=<?= $validationAssetVersion ?>" defer></script><?php endif; ?>
+        <?php if ($page === 'validation-list-edit'): ?><script src="static/js/validation-lists.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/validation-lists.js') ?>" defer></script><script src="static/js/api-resource-explorer.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/api-resource-explorer.js') ?>" defer></script><?php endif; ?>
     <?php endif; ?>
     <script src="static/js/draft-recovery.js" defer></script>
     <?php if ($page === 'api-config'): ?><script src="static/js/api-config.js" defer></script><?php endif; ?>

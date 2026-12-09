@@ -56,6 +56,7 @@
     var rows = document.getElementById('validation-list-items');
     var source = document.getElementById('list-source');
     var loadChoicesButton = document.getElementById('load-api-choices');
+    var apiImportStatus = document.getElementById('api-import-status');
     var saveButtons = [document.getElementById('save-list'), document.getElementById('save-list-bottom'), loadChoicesButton].filter(Boolean);
     var saving = false;
     var csvOpen = document.getElementById('open-list-csv');
@@ -304,15 +305,30 @@
         if (loadingChoices) {
             loadChoicesButton.textContent = 'Loading choices…';
             document.getElementById('list-save-state').textContent = 'Fetching mapped choices from Colleague…';
+            if (apiImportStatus) {
+                var count = Number(form.dataset.apiSourceCount);
+                var large = payload.resource === 'educational-institutions' || count > 500;
+                var total = count > 500 ? ' ' + count.toLocaleString() + ' source records' : ' the full resource';
+                apiImportStatus.textContent = large
+                    ? 'Large import in progress. The CRM is fetching' + total + ' from Colleague. This can take several minutes. Keep this page open.'
+                    : 'Import in progress. Fetching choices from Colleague…';
+            }
             form.querySelectorAll('input, select, textarea, button').forEach(function (control) { lockedControls.push([control, control.disabled]); control.disabled = true; });
         }
         try {
             var response = await fetch(form.dataset.saveUrl, {method: 'POST', body: data, credentials: 'same-origin'});
+            if (loadingChoices && response.status === 504) {
+                throw new Error('The server timed out waiting for Colleague. Check whether the list was saved before retrying.');
+            }
             var result; try { result = await response.json(); } catch (error) { throw new Error('Your session or access changed. Reload before saving.'); }
             if (!response.ok) { throw new Error(result.error || 'The list could not be saved.'); }
+            if (loadingChoices && apiImportStatus) { apiImportStatus.textContent = 'Choices imported. Opening the saved list…'; }
             window.location.assign(result.url);
-        } catch (error) { errorBox.textContent = error.message; errorBox.hidden = false; document.getElementById('list-save-state').textContent = 'Not saved'; }
-        finally {
+        } catch (error) {
+            errorBox.textContent = error.message; errorBox.hidden = false;
+            if (loadingChoices && apiImportStatus) { apiImportStatus.textContent = error.message; }
+            document.getElementById('list-save-state').textContent = loadingChoices ? 'Import not confirmed' : 'Not saved';
+        } finally {
             lockedControls.forEach(function (entry) { entry[0].disabled = entry[1]; });
             if (loadChoicesButton) { loadChoicesButton.textContent = 'Save mapping & load choices'; }
             saving = false; saveButtons.forEach(function (button) { button.disabled = false; });
