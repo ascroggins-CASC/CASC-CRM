@@ -39,6 +39,15 @@
         nextPage.addEventListener('click',function () { loadPage(pagination.page + 1); });
         pageSearch.addEventListener('input',function () { pageSequence++; clearTimeout(pageTimer); pageTimer = setTimeout(function () { loadPage(1); },300); });
     }
+    form.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) { return; }
+        if (!event.target.matches('input:not([type="submit"], [type="button"], [type="reset"])')) { return; }
+        event.preventDefault();
+        if (paged && event.target === pageSearch && !event.repeat) {
+            clearTimeout(pageTimer);
+            loadPage(1);
+        }
+    });
     var originalCodes = new Set(list.items.map(function (item) { return item.code; }));
     var usedCodes = new Set(list.usedCodes || []);
     function copy(items) { return JSON.parse(JSON.stringify(items)); }

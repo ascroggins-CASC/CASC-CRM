@@ -612,9 +612,19 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 @media (max-width: 700px) { .builder-branch-grid, .builder-address-grid { grid-template-columns: minmax(0, 1fr); } .builder-branch-group, .builder-address-block, .builder-branch-block { padding: 12px; } }
 .application-field > .choice-search { margin-bottom: 8px; }
 .choice-search-status { margin: 6px 0; }
-.list-choice-pager label { display: block; margin-bottom: 8px; }
-.list-choice-pager input { width: min(100%, 480px); padding: 9px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
-.list-choice-page-actions { display: flex; gap: 8px; margin: 12px 0; }
+.list-choice-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px 16px;
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+}
+.list-choice-pager[hidden] { display: none; }
+.list-choice-search-field { flex: 1 1 230px; min-width: 0; max-width: 480px; }
+.list-choice-pager label { display: block; margin-bottom: 6px; font-weight: 550; font-size: .9rem; }
+.list-choice-pager #list-choice-page-status { flex-basis: 100%; margin: 0; }
+.list-choice-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .application-field > .field-label-row { min-height: 24px; }
 .application-field > .field-label-row > .info-help { display: block; flex: none; }
 .application-field > .field-label-row > .info-help > summary { display: grid; }

@@ -152,10 +152,12 @@ console.log('Choice removal controls passed: saved unused codes removable, used/
     assert.match(loading.events.location,/#validation-list-choices$/);
     console.log('Choice loading UI passed: current mappings/edits, duplicate protection, failure recovery, control states, and return to populated choices.');
     let posted;
+    const pageRequests = [];
     const tick=()=>new Promise(resolve=>setImmediate(resolve));
     const directory=setup('api','schools',[],{paged:true,fetch:async(url,options)=>{
         const fields=options.body.values;
         if(fields.action==='list-choice-page') {
+            pageRequests.push(fields);
             const second=fields.page==='2';
             return {ok:true,json:async()=>({page:Number(fields.page),pages:3,matches:120,total:120,revision:1,items:second ? [{code:'TWO',label:'Second school',description:'Second help',active:true}] : [{code:'ONE',label:'Original choice',description:'Original help',active:true}]})};
         }
@@ -169,6 +171,28 @@ console.log('Choice removal controls passed: saved unused codes removable, used/
     const visible=d['validation-list-items'].children[0].children[3].children[0];visible.checked=false;visible.listeners.change();
     d['list-choice-previous'].listeners.click();await tick();await tick();
     assert.equal(d['validation-list-items'].children[0].children[2].children[0].value,'Keep this across pages');
+    const pressEnter = (target, isInput, isComposing = false) => {
+        let prevented = false;
+        target.matches = () => isInput;
+        d['validation-list-form'].listeners.keydown({
+            key:'Enter', target, isComposing, preventDefault(){ prevented = true; }
+        });
+        return prevented;
+    };
+    const search = d['list-choice-search'];
+    search.value='northwest';
+    search.listeners.input();
+    const priorRequests = pageRequests.length;
+    assert.equal(pressEnter(search,true),true,'Enter could implicitly save the form');
+    assert.equal(pageRequests.length,priorRequests+1,'Enter did not search immediately');
+    assert.equal(pageRequests.at(-1).query,'northwest');
+    assert.equal(pageRequests.at(-1).page,'1');
+    assert.equal(posted,undefined,'Enter on search triggered a save');
+    assert.equal(pressEnter(d['list-name'],true),true);
+    assert.equal(pressEnter(d['list-name'],true,true),false,'The editor interrupted text composition');
+    assert.equal(pressEnter(firstHelp,false),false,'Enter stopped inserting help-text line breaks');
+    assert.equal(pressEnter(d['save-list'],false),false,'Enter stopped activating a focused Save list button');
+    await tick();
     d['list-name'].value='Schools';d['api-resource'].value='educational-institutions';
     await d['validation-list-form'].listeners.submit({preventDefault(){},submitter:d['save-list']});
     assert.equal(posted.items,undefined,'Save posted a partial replacement list');
