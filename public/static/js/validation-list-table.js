@@ -9,6 +9,7 @@
     var deleteDialog = document.getElementById('validation-list-delete');
     if (deleteDialog) {
         var deleteForm = document.getElementById('delete-validation-list');
+        var deleteUrl = deleteForm.getAttribute('action');
         var deleteError = document.getElementById('list-delete-error');
         var deleteOpener, deleting = false;
         table.querySelectorAll('[data-delete-list]').forEach(function (button) {
@@ -35,10 +36,12 @@
             var submit = deleteForm.querySelector('[type="submit"]');
             submit.disabled = true;
             try {
-                var response = await fetch(deleteForm.action, {method:'POST', body:new FormData(deleteForm), credentials:'same-origin', headers:{Accept:'application/json'}});
-                var result = await response.json();
-                if (!response.ok || !result.deleted) { throw new Error(result.error || 'The list could not be deleted. Reload and try again.'); }
-                window.location.assign(deleteForm.action);
+                var response = await fetch(deleteUrl, {method:'POST', body:new FormData(deleteForm), credentials:'same-origin', headers:{Accept:'application/json'}});
+                var result;
+                try { result = await response.json(); }
+                catch (error) { throw new Error('The server did not confirm deletion. Reload Validation lists to check whether the list is still there.'); }
+                if (!response.ok || !result?.deleted) { throw new Error(result?.error || 'The server did not confirm deletion. Reload Validation lists and try again.'); }
+                window.location.assign(deleteUrl);
             } catch (error) {
                 deleteError.textContent = error.message || 'The list could not be deleted. Try again.';
                 deleteError.hidden = false;

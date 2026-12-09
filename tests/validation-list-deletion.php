@@ -21,7 +21,15 @@ $expect(Lists::get($unused['id']) !== null, 'Stale delete changed a list');
 Lists::delete($unused['id'], 1);
 $expect(Lists::get($unused['id']) === null, 'Unused list remains');
 $reject(fn () => Lists::delete($unused['id'], 1), 404);
-$reject(fn () => Lists::delete('student_type', Lists::get('student_type')['revision']));
+$starter = Lists::get('student_type');
+$starterField = array_values(array_filter($_SESSION['application_demo']['schema']['fields'],
+    static fn (array $field): bool => ($field['listId'] ?? '') === 'student_type'))[0];
+$starterChoices = array_column(Lists::choicesForField($starter, $starterField), 'label');
+Lists::delete('student_type', $starter['revision']);
+$expect(Lists::get('student_type') === null, 'Removable starter list remains');
+$detachedField = array_values(array_filter($_SESSION['application_demo']['schema']['fields'],
+    static fn (array $field): bool => $field['id'] === $starterField['id']))[0];
+$expect(!isset($detachedField['listId']) && $detachedField['options'] === $starterChoices, 'Starter form choices were lost');
 foreach (['admissions', 'recruitment'] as $module) {
     $list = $newList();
     $field = ['id'=>'test_list','type'=>'select','listId'=>$list['id']];
