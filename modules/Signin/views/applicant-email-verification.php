@@ -28,4 +28,4 @@
     <?php endif; ?>
     <p><a href="./applicant.php?view=email-start">Request a new link</a></p>
 <?php endif; ?>
-<a class="applicant-back" href="./applicant.php">Back to sign-in</a>
+<a class="<?= $screen === 'email-sent' ? 'btn btn-primary' : 'applicant-back' ?>" href="./applicant.php">Back to sign-in</a>
