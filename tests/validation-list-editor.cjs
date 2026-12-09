@@ -139,6 +139,11 @@ console.log('Choice removal controls passed: saved unused codes removable, used/
     e['list-name'].value='Colleges';e['api-resource'].value='educational-institutions';
     form.dataset.apiSourceCount='49129';
     form.dataset.apiMapping=JSON.stringify({code:'/code',label:'/title',description:'',active:'',activeValue:''});
+    form.dataset.apiMappingError='Assign a choice code and a display label above the sample.';
+    await form.listeners.submit({preventDefault(){},submitter:button});
+    assert.equal(calls,0,'Incomplete API mapping submitted an import');
+    assert.match(e['api-import-status'].textContent,/Assign a choice code/);
+    delete form.dataset.apiMappingError;
     const description=e['validation-list-items'].children[0].children[2].children[0];description.value='Pending local help';description.listeners.input();
     const pending=form.listeners.submit({preventDefault(){},submitter:button});
     assert.equal(payload.action,'load-list-choices');

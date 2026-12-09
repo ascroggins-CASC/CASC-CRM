@@ -58,7 +58,7 @@ final class ApiResourceExplorer
     /** Read an already loaded sample without discovery or transport. Saved choice codes live in the list store. */
     public static function cachedPreview(string $resource, string $connection): ?array
     {
-        $key = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v1|' . $resource . '|');
+        $key = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v2|' . $resource . '|');
         $cached = $_SESSION['api_resource_previews'][$key] ?? null;
         return ($cached['expires'] ?? 0) > time() && isset($cached['result']['fields'], $cached['result']['fieldValues']) ? $cached['result'] : null;
     }
@@ -73,7 +73,7 @@ final class ApiResourceExplorer
         $selected = null;
         foreach (array_merge($catalogEntries, self::configuredResources($connection)) as $entry) { if ($entry['name'] === $resource) { $selected = $entry; break; } }
         if ($selected === null || ($version !== '' && !in_array($version, $selected['versions'], true))) { throw new ApplicationValidation(['Choose a resource and version from the available list.']); }
-        $cacheKey = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v1|' . $resource . '|' . $version);
+        $cacheKey = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v2|' . $resource . '|' . $version);
         $cached = $_SESSION['api_resource_previews'][$cacheKey] ?? null;
         if (!$refresh && ($cached['expires'] ?? 0) > time() && isset($cached['result']['fields'], $cached['result']['fieldValues'])) { return $cached['result']; }
         $response = ApiConnections::run('preview', $resource, $connection);
@@ -81,6 +81,17 @@ final class ApiResourceExplorer
         $data = is_array($response['data'] ?? null) ? $response['data'] : [];
         $result = self::table($data);
         $result['fields'] = ReferenceMapping::fields($data);
+        $visiblePaths = array_map(static fn ($column) => '/' . str_replace(['~','/'], ['~0','~1'], (string) $column), $result['columns']);
+        $extraPaths = array_diff($result['fields'], $visiblePaths);
+        $result['fieldRows'] = [];
+        foreach (array_slice($data, 0, 20) as $record) {
+            if (!is_array($record)) { continue; }
+            $row = [];
+            foreach ($extraPaths as $path) {
+                $row[$path] = mbSafeExcerpt(ReferenceMapping::value($record, $path) ?? '', 160);
+            }
+            $result['fieldRows'][] = $row;
+        }
         $result['fieldValues'] = ReferenceMapping::distinctValues($data, $result['fields']);
         $result['order'] = in_array($response['order'] ?? '', ['startOn-desc', 'api-reversed', 'sample-reversed'], true) ? $response['order'] : '';
         $result += ['total' => ctype_digit($response['total'] ?? '') ? $response['total'] : '', 'mediaType' => substr($response['mediaType'] ?? '', 0, 180), 'importSupported' => $selected['importSupported'] ?? false];

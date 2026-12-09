@@ -21,27 +21,18 @@ $savedApiResource = $list['source'] === 'api' ? \App\Modules\ValidationLists\Eth
         <div class="api-mapping-header">
             <div class="api-mapping-title">
                 <h2 id="api-field-mapping-heading">Map API fields</h2>
-                <?= information_icon('Field mapping', 'Use the dropdowns above the sample columns to choose a unique code and the label people will see. You can also choose help text or an availability field. Use Map nested or saved fields for fields that do not have their own column. Once choices are imported, the code mapping is fixed. Refreshing keeps your descriptions and visibility choices. Terms must be current or future and academic programs must be active.', 'help') ?>
+                <?= information_icon('Field mapping', 'Use Show all columns to include nested fields. To filter choices, map an availability field and choose the value that means available. Once choices are imported, the code mapping is fixed. Refreshing keeps your descriptions and visibility choices. Terms must be current or future and academic programs must be active.', 'help') ?>
             </div>
             <button type="button" class="btn" id="reload-api-resources">Load API sample</button>
         </div>
     </section>
-    <details class="api-mapping-disclosure api-sample" id="api-sample">
-        <summary>API sample</summary>
+    <div class="api-sample" id="api-sample">
+        <p class="small api-mapping-instructions">Use the dropdowns above the sample columns to assign a choice code and display label.</p>
         <p id="api-preview-status" class="muted small api-preview-status" role="status" aria-live="polite"></p>
         <div class="table-wrap api-preview-scroll" id="api-preview-table" tabindex="0" aria-label="API preview rows"></div>
         <div class="api-preview-column-options"><label class="check"><input type="checkbox" id="api-show-all-columns" aria-describedby="api-column-summary"><span>Show all columns</span></label><p id="api-column-summary" class="muted small" role="status"></p></div>
-    </details>
+    </div>
     <div class="api-mapping-controls" id="api-mapping-actions">
-        <details class="api-mapping-disclosure">
-            <summary>Map nested or saved fields</summary>
-            <div class="admin-fields">
-                <div class="application-field"><label for="map-code">Choice code</label><select id="map-code"><option value="">Choose a field</option></select></div>
-                <div class="application-field"><label for="map-label">Display label</label><select id="map-label"><option value="">Choose a field</option></select></div>
-                <div class="application-field"><label for="map-description">Help text field</label><select id="map-description"><option value="">None</option></select></div>
-                <div class="application-field"><label for="map-active">Availability field</label><select id="map-active"><option value="">None</option></select></div>
-            </div>
-        </details>
         <div class="application-field" id="api-availability-value" hidden>
             <label for="map-active-value">Value that means available</label>
             <select id="map-active-value"><option value="">Choose an availability field first</option></select>

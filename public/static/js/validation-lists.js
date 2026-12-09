@@ -294,6 +294,10 @@
         event.preventDefault(); if (saving) { return; }
         var loadingChoices = !!event.submitter && event.submitter.id === 'load-api-choices';
         list.name = document.getElementById('list-name').value; list.description = document.getElementById('list-description').value; list.resource = document.getElementById('api-resource').value; list.source = source.value;
+        if (list.source === 'api' && form.dataset.apiMappingError) {
+            apiImportStatus.textContent = form.dataset.apiMappingError;
+            return;
+        }
         var connection = document.getElementById('api-connection');
         if (list.source === 'api' && connection) { list.connection = connection.value; }
         if (list.source === 'api' && form.dataset.apiMapping) { list.mapping = JSON.parse(form.dataset.apiMapping); }

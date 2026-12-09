@@ -46,6 +46,7 @@ namespace {
     $preview = Explorer::preview('student-types', '7');
     $expect(Transport::$calls[1][2] === 'ethos-default', 'Preview did not use its connection');
     $expect(in_array('/code', $preview['fields'], true) && in_array('/details/safe', $preview['fields'], true), 'Mapping fields missing');
+    $expect($preview['fieldRows'][0] === ['/details/safe' => 'true'], 'Nested scalar preview values were not preserved or were not redacted');
     $expect($preview['fieldValues']['/details/safe'] === ['true'], 'Distinct nested boolean values missing');
     $expect(count($preview['rows']) === 20 && $preview['total'] === '100', 'Preview cap/total incorrect');
     $expect(!in_array('password', $preview['columns'], true) && !str_contains(json_encode($preview), 'DO_NOT_SHOW'), 'Sensitive fields leaked');

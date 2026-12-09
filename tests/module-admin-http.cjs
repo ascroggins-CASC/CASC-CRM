@@ -80,8 +80,9 @@ async function saveList(id, list) { return request('?page=validation-list-edit' 
                 assert.doesNotMatch(response.body, /value="academic-programs"/);
                 assert.match(response.body, /id="api-preview-panel"/);
                 assert.doesNotMatch(response.body, /id="api-preview-version"/);
-                assert.match(response.body, /id="map-code"/);
-                assert.match(response.body, /id="map-label"/);
+                assert.match(response.body, /<div[^>]*id="api-sample"/);
+                assert.match(response.body, /id="map-active-value"/);
+                assert.doesNotMatch(response.body, /Map nested or saved fields|id="map-code"|id="map-label"/);
                 assert.match(response.body, /id="api-connection"/);
                 const termsEditor = (await request('?page=validation-list-edit&id=terms')).body;
                 assert.match(termsEditor, /value="academic-periods" selected/);
