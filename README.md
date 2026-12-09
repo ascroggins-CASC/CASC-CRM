@@ -20,14 +20,13 @@ Keep the checkout owned by the deployment account. Give the user running your ex
 sudo install -d -o www-data -g www-data -m 0700 /var/www/crm/storage
 ~~~
 
-Use the existing HTTPS site and PHP-FPM socket. The [Nginx example](config/nginx.conf.example) shows the CRM routes. In the site's PHP location, after the existing FastCGI include, add:
+Use the existing HTTPS site and PHP-FPM socket. The [Nginx example](config/nginx.conf.example) shows the CRM routes. In the PHP location that handles setup, after the existing FastCGI include, add:
 
 ~~~nginx
-fastcgi_param CRM_STAFF_SITE 1;
 fastcgi_param CRM_SETUP_INSTALLER_IP 192.0.2.10;
 ~~~
 
-Replace the example IP with the exact address Nginx sees for the installer's browser. If you use a separate PHP location for setup, put the staff parameter in both locations and the installer IP only in the setup location. Do not substitute a forwarded header or a proxy's shared address for the installer IP. Keep the HTTPS parameter from the existing FastCGI include and leave the socket pointed at your current pool. Test and reload Nginx.
+Replace the example IP with the exact address Nginx sees for the installer's browser. If you use a separate PHP location for setup, put the installer IP only in that location. Do not substitute a forwarded header or a proxy's shared address for the installer IP. Keep the HTTPS parameter from the existing FastCGI include and leave the socket pointed at your current pool. Test and reload Nginx.
 
 ## 2. Finish in the browser
 
@@ -51,13 +50,11 @@ On Linux or Windows, sign in as an Administrator over HTTPS. In **CRM Configurat
 
 ### Applicant portal on the shared PHP-FPM pool
 
-To use the same HTTPS server block for staff and applicants, add `applicant` to its existing PHP allowlist and keep the FastCGI include, socket, and timeout settings. Put both flags **inside that location**, after the FastCGI include.
+To use the same HTTPS server block for staff and applicants, add `applicant` to its existing PHP allowlist and keep the FastCGI include, socket, and timeout settings.
 
 ~~~nginx
 location ~ ^/(?:index|login|logout|postal-lookup|setup|applicant)\.php$ {
     include snippets/fastcgi-php.conf;
-    fastcgi_param CRM_STAFF_SITE 1;
-    fastcgi_param CRM_APPLICANT_SITE 1;
     fastcgi_pass unix:/run/php/php8.5-fpm.sock;
     fastcgi_read_timeout 120s;
 }
@@ -65,9 +62,9 @@ location ~ ^/(?:index|login|logout|postal-lookup|setup|applicant)\.php$ {
 
 This example includes `setup` for installations that already handle it in this allowlist. Keep a separate setup location if you have one, including its existing installer restrictions. Keep the include’s HTTPS setting and use the socket and timeout already configured for your site.
 
-For a second hostname on this same block, add it to `server_name`, point its DNS record at the same server, and use a certificate that covers both names. If your configuration explicitly compares `$host` to `$server_name`, update the hostname check to accept both names. Both names will serve the same routes. For separate routes, use the [applicant server block example](config/nginx-applicant.conf.example) and add `fastcgi_param CRM_APPLICANT_SITE 1;` to the staff front controller’s PHP location as well so applicants appear in **People**.
+For a second hostname on this same block, add it to `server_name`, point its DNS record at the same server, and use a certificate that covers both names. If your configuration explicitly compares `$host` to `$server_name`, update the hostname check to accept both names. Both names will serve the same routes. For separate routes, use the [applicant server block example](config/nginx-applicant.conf.example).
 
-Test and reload Nginx. Staff and applicant mode are enabled by Nginx, so `env[CRM_STAFF_FPM]` and `env[CRM_APPLICANT_FPM]` can be removed from the pool. Reload PHP-FPM if you removed either setting. The older pool flags are still accepted for existing deployments.
+The HTTPS routes open staff or applicant mode through PHP-FPM. Remove any old `CRM_STAFF_SITE` and `CRM_APPLICANT_SITE` FastCGI parameters, then test and reload Nginx. Remove `env[CRM_STAFF_FPM]` and `env[CRM_APPLICANT_FPM]` from the shared pool if present, then reload PHP-FPM.
 
 Choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Save the full HTTPS address ending in `/applicant.php` under **CRM Configuration → Applicant sign-in → Applicant portal URL**. **Open portal** and verification emails use that address.
 

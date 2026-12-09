@@ -12,14 +12,7 @@ $reject = static function (callable $action, int $code) use ($assert): void { tr
 $details = ['first_name' => 'Synthetic', 'last_name' => 'Administrator', 'username' => 'admin', 'email' => 'admin@example.test'];
 $password = 'Synthetic password for tests!';
 try {
-    $assert(StaffAuth::allowsFpmRequest('fpm-fcgi', '1', 'on'));
-    $assert(!StaffAuth::allowsFpmRequest('fpm-fcgi', false, 'on'));
-    $assert(StaffAuth::allowsFpmRequest('fpm-fcgi', false, 'on', '1'));
-    $assert(!StaffAuth::allowsFpmRequest('fpm-fcgi', false, 'off', '1'));
-    $assert(!StaffAuth::allowsFpmRequest('cli-server', false, 'on', '1'));
-    $assert(!StaffAuth::allowsFpmRequest('fpm-fcgi', '1', 'off'));
-    $assert(!StaffAuth::allowsFpmRequest('cgi-fcgi', '1', 'on'));
-    $assert(!StaffAuth::allowsFpmRequest('cli-server', '1', 'on'));
+    $assert(!StaffAuth::isFpmRequest());
     $assert(!StaffUsers::enabled());
     StaffUsers::bootstrap($details, $password);
     $assert(StaffUsers::enabled() && count(StaffUsers::all()) === 1);

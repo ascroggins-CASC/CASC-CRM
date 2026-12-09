@@ -44,7 +44,6 @@ server {
         try_files $uri =404;
         include /etc/nginx/fastcgi.conf;
         fastcgi_param HTTP_PROXY "";
-        fastcgi_param CRM_STAFF_SITE 1;
         fastcgi_param CRM_SETUP_INSTALLER_IP 192.0.2.10;
         fastcgi_cache off;
         fastcgi_pass unix:/run/php/php8.5-fpm.sock;
@@ -59,13 +58,11 @@ server {
         return 404;
     }
 
-    # To publish the applicant portal on this site, add applicant to this allowlist
-    # and set CRM_APPLICANT_SITE to 1 alongside CRM_STAFF_SITE in this location.
+    # To publish the applicant portal on this site, add applicant to this allowlist.
     location ~ ^/(?:index|login|logout|postal-lookup)\.php$ {
         try_files $uri =404;
         include /etc/nginx/fastcgi.conf;
         fastcgi_param HTTP_PROXY "";
-        fastcgi_param CRM_STAFF_SITE 1;
         fastcgi_cache off;
         fastcgi_pass unix:/run/php/php8.5-fpm.sock;
     }

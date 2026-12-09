@@ -4,26 +4,21 @@ declare(strict_types=1);
 namespace App\Modules\Signin;
 
 use App\Core\Database;
+use App\Core\HttpsFpm;
 use App\Core\SessionPolicy;
 use PDO;
 use PDOException;
 use RuntimeException;
 
 require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/HttpsFpm.php';
 require_once dirname(__DIR__, 2) . '/src/Core/SessionPolicy.php';
 
 final class ApplicantAccounts
 {
     public static function enabled(): bool
     {
-        return self::allowsFpmRequest(PHP_SAPI, getenv('CRM_APPLICANT_FPM', true), $_SERVER['HTTPS'] ?? null,
-            $_SERVER['CRM_APPLICANT_SITE'] ?? null);
-    }
-
-    public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https, mixed $siteSetting = null): bool
-    {
-        // The Nginx FastCGI parameter is a server setting. Request headers have an HTTP_ prefix.
-        return $sapi === 'fpm-fcgi' && $https === 'on' && ($siteSetting === '1' || $poolSetting === '1');
+        return HttpsFpm::isRequest();
     }
 
     public static function start(): void
@@ -135,13 +130,20 @@ final class ApplicantAccounts
 
     public static function people(?string $id = null): array
     {
+        if (!Database::configured()) { return []; }
         $sql = 'SELECT p.* FROM people p JOIN applicant_accounts a ON a.person_id = p.id';
         $db = Database::connect();
-        if ($id === null) {
-            $query = $db->query($sql . ' ORDER BY p.created_at DESC, p.id DESC');
-        } else {
-            $query = $db->prepare($sql . ' WHERE p.id = ?');
-            $query->execute([$id]);
+        try {
+            if ($id === null) {
+                $query = $db->query($sql . ' ORDER BY p.created_at DESC, p.id DESC');
+            } else {
+                $query = $db->prepare($sql . ' WHERE p.id = ?');
+                $query->execute([$id]);
+            }
+        } catch (PDOException $error) {
+            // Older installations may not have applied the applicant schema yet.
+            if ((int) ($error->errorInfo[1] ?? 0) === 1146) { return []; }
+            throw $error;
         }
         $people = [];
         foreach ($query as $profile) {

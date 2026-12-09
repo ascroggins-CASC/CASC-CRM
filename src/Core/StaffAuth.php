@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace App\Core;
 require_once dirname(__DIR__, 2) . '/modules/Users/StaffUsers.php';
 require_once __DIR__ . '/LanPreview.php';
+require_once __DIR__ . '/HttpsFpm.php';
 require_once __DIR__ . '/SessionPolicy.php';
 use App\Modules\Users\StaffUsers;
 
@@ -30,14 +31,7 @@ final class StaffAuth
     }
     public static function isFpmRequest(): bool
     {
-        return self::allowsFpmRequest(PHP_SAPI, getenv('CRM_STAFF_FPM', true), $_SERVER['HTTPS'] ?? null,
-            $_SERVER['CRM_STAFF_SITE'] ?? null);
-    }
-    public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https, mixed $siteSetting = null): bool
-    {
-        // The dedicated pool or an explicit local FastCGI parameter can enable staff mode.
-        // An HTTP request header would be prefixed with HTTP_ and is never consulted here.
-        return $sapi === 'fpm-fcgi' && $https === 'on' && ($poolSetting === '1' || $siteSetting === '1');
+        return HttpsFpm::isRequest();
     }
     public static function user(bool $touch = true): ?array
     {

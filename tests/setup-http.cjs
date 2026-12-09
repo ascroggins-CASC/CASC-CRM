@@ -24,7 +24,6 @@ fs.writeFileSync(router, '<?php\n' + [
     // built-in server is also tested and must reject direct or header-forged setup.
     "define('App\\\\Core\\\\PHP_SAPI', 'fpm-fcgi');",
     "$mode = getenv('CRM_SETUP_TEST_MODE');",
-    "if ($mode === 'key') { putenv('CRM_STAFF_FPM=1'); } else { $_SERVER['CRM_STAFF_SITE'] = '1'; }",
     "$_SERVER['HTTPS'] = 'on';",
     "$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);",
     "$file = ['/' => 'index.php', '/setup.php' => 'setup.php', '/login.php' => 'login.php'][$path] ?? null;",
