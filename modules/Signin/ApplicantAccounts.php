@@ -16,7 +16,14 @@ final class ApplicantAccounts
 {
     public static function enabled(): bool
     {
-        return getenv('CRM_APPLICANT_FPM', true) === '1';
+        return self::allowsFpmRequest(PHP_SAPI, getenv('CRM_APPLICANT_FPM', true), $_SERVER['HTTPS'] ?? null,
+            $_SERVER['CRM_APPLICANT_SITE'] ?? null);
+    }
+
+    public static function allowsFpmRequest(string $sapi, string|false $poolSetting, mixed $https, mixed $siteSetting = null): bool
+    {
+        // The Nginx FastCGI parameter is a server setting. Request headers have an HTTP_ prefix.
+        return $sapi === 'fpm-fcgi' && $https === 'on' && ($siteSetting === '1' || $poolSetting === '1');
     }
 
     public static function start(): void

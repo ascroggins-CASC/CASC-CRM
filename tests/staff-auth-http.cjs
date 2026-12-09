@@ -15,12 +15,17 @@ assert.ok(!lanIp || !httpsStaff, 'Use either the HTTPS staff fixture or the LAN 
 const router=path.join(directory,'staff-router.php');
 if (httpsStaff) {
     env.CRM_TEST_ROOT=root;
+    delete env.CRM_STAFF_FPM;
+    delete env.CRM_APPLICANT_FPM;
     fs.writeFileSync(router, "<?php\n"
         + "define('App\\\\Core\\\\PHP_SAPI', 'fpm-fcgi');\n"
+        + "define('App\\Modules\\Signin\\PHP_SAPI', 'fpm-fcgi');\n"
         + "$_SERVER['HTTPS'] = 'on'; $_SERVER['CRM_STAFF_SITE'] = '1';\n"
         + "$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);\n"
         + "$file = $path === '/' ? 'index.php' : basename($path);\n"
-        + "if (!in_array($file, ['index.php', 'login.php', 'logout.php'], true)) { http_response_code(404); exit; }\n"
+        + "if (!in_array($file, ['index.php', 'login.php', 'logout.php', 'applicant.php'], true)) { http_response_code(404); exit; }\n"
+        + "if ($file === 'applicant.php' && isset($_GET['test_applicant_site'])) { $_SERVER['CRM_APPLICANT_SITE'] = '1'; }\n"
+        + "if ($file === 'applicant.php' && isset($_GET['test_plain_http'])) { $_SERVER['HTTPS'] = 'off'; }\n"
         + "require getenv('CRM_TEST_ROOT') . '/public/' . $file;\n");
 }
 if(lanIp){assert.ok(net.isIPv4(lanIp));env.CRM_LAN_PREVIEW_IP=lanIp;env.CRM_LAN_PREVIEW_SUBNET=lanIp+'/32';}
@@ -55,6 +60,15 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
     let ready=false;
     for(let i=0;i<50;i++){try{await (await fetch(base+'/login.php')).arrayBuffer();ready=true;break;}catch{await new Promise(resolve=>setTimeout(resolve,50));}}
     assert.ok(ready,'Isolated auth server did not start');
+    if (httpsStaff) {
+        const missing = await fetch(base+'/applicant.php', {headers:{'CRM-Applicant-Site':'1'}});
+        assert.equal(missing.status,404,'A request header enabled the public applicant route');
+        const plain = await fetch(base+'/applicant.php?test_applicant_site=1&test_plain_http=1');
+        assert.equal(plain.status,404,'Applicant mode opened over HTTP');
+        const enabled = await fetch(base+'/applicant.php?test_applicant_site=1');
+        assert.equal(enabled.status,503);
+        assert.match(await enabled.text(),/The applicant portal is temporarily unavailable/,'The Nginx flag did not reach applicant-provider configuration');
+    }
     const admin=new Browser();
     assert.equal((await admin.request('/?page=work')).status,303);
     assert.equal((await admin.request('/?page=users',{action:'save-user',csrf:'fake'})).status,401);

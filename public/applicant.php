@@ -29,7 +29,7 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex');
 $preview = DemoAccess::isLocalPreview();
-$liveApplicant = ApplicantAccounts::enabled() && PHP_SAPI === 'fpm-fcgi' && ($_SERVER['HTTPS'] ?? '') === 'on';
+$liveApplicant = ApplicantAccounts::enabled();
 if (!$preview && !$liveApplicant) { http_response_code(404); exit('Page not found.'); }
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $screen = $_GET['view'] ?? 'login';

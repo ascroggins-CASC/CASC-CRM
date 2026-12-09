@@ -59,6 +59,8 @@ server {
         return 404;
     }
 
+    # To publish the applicant portal on this site, add applicant to this allowlist
+    # and set CRM_APPLICANT_SITE to 1 alongside CRM_STAFF_SITE in this location.
     location ~ ^/(?:index|login|logout|postal-lookup)\.php$ {
         try_files $uri =404;
         include /etc/nginx/fastcgi.conf;

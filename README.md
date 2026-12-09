@@ -49,9 +49,27 @@ Under **CRM Configuration → Site Management → Session timeouts**, set the st
 
 On Linux or Windows, sign in as an Administrator over HTTPS. In **CRM Configuration → API connections**, add a connection with the actual U.S. Ethos **TEST** application key, save it, and select **Test connection**. In **Validation lists**, choose **API**, select the Colleague connection and resource, then map the code and display label and select **Save mapping & load choices**. The server needs outbound HTTPS access to the Ethos U.S. endpoint and PHP HTTPS streams (OpenSSL and allow_url_fopen). If a large directory import outlasts Nginx’s FastCGI timeout, increase that timeout before retrying. The connection key’s tenant is set by Ethos. For diagnostics from either operating system, run php scripts/ethos.php test, php scripts/ethos.php resources, or php scripts/ethos.php refresh. Add the saved connection ID after the command when using a named connection.
 
-For a verified applicant-account pilot, configure the separate [HTTPS applicant host](config/nginx-applicant.conf.example) during server configuration and enable `CRM_APPLICANT_FPM` in its PHP pool and the staff pool. Then choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Keep the applicant test host restricted to your test networks. Use fictional records while testing.
+### Applicant portal on the shared PHP-FPM pool
 
-After the applicant host is configured, enter its full HTTPS address ending in /applicant.php under **CRM Configuration → Applicant sign-in → Applicant portal URL**. **Open portal** uses that address. Applicant verification emails use it as well.
+To use the same HTTPS server block for staff and applicants, add `applicant` to its existing PHP allowlist and keep the FastCGI include, socket, and timeout settings. Put both flags **inside that location**, after the FastCGI include.
+
+~~~nginx
+location ~ ^/(?:index|login|logout|postal-lookup|setup|applicant)\.php$ {
+    include snippets/fastcgi-php.conf;
+    fastcgi_param CRM_STAFF_SITE 1;
+    fastcgi_param CRM_APPLICANT_SITE 1;
+    fastcgi_pass unix:/run/php/php8.5-fpm.sock;
+    fastcgi_read_timeout 120s;
+}
+~~~
+
+This example includes `setup` for installations that already handle it in this allowlist. Keep a separate setup location if you have one, including its existing installer restrictions. Keep the include’s HTTPS setting and use the socket and timeout already configured for your site.
+
+For a second hostname on this same block, add it to `server_name`, point its DNS record at the same server, and use a certificate that covers both names. If your configuration explicitly compares `$host` to `$server_name`, update the hostname check to accept both names. Both names will serve the same routes. For separate routes, use the [applicant server block example](config/nginx-applicant.conf.example) and add `fastcgi_param CRM_APPLICANT_SITE 1;` to the staff front controller’s PHP location as well so applicants appear in **People**.
+
+Test and reload Nginx. Staff and applicant mode are enabled by Nginx, so `env[CRM_STAFF_FPM]` and `env[CRM_APPLICANT_FPM]` can be removed from the pool. Reload PHP-FPM if you removed either setting. The older pool flags are still accepted for existing deployments.
+
+Choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Save the full HTTPS address ending in `/applicant.php` under **CRM Configuration → Applicant sign-in → Applicant portal URL**. **Open portal** and verification emails use that address.
 
 The current pilot supports named staff logins, shared configuration, event plans, and optional verified applicant accounts. Admissions and scholarship submissions, public recruitment intake, and password recovery are outside the pilot.
 

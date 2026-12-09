@@ -15,6 +15,12 @@ session_save_path($path);
 session_start();
 $expect = static function (bool $ok, string $message): void { if (!$ok) { throw new RuntimeException($message); } };
 try {
+    $expect(ApplicantAccounts::allowsFpmRequest('fpm-fcgi', false, 'on', '1'), 'Nginx could not enable applicant accounts');
+    $expect(ApplicantAccounts::allowsFpmRequest('fpm-fcgi', '1', 'on'), 'Legacy pool opt-in was lost');
+    $expect(!ApplicantAccounts::allowsFpmRequest('fpm-fcgi', false, 'on'), 'Missing opt-in enabled applicant accounts');
+    $expect(!ApplicantAccounts::allowsFpmRequest('fpm-fcgi', false, 'off', '1'), 'HTTP enabled applicant accounts');
+    $expect(!ApplicantAccounts::allowsFpmRequest('cli-server', false, 'on', '1'), 'The preview server enabled live applicant accounts');
+    $expect(!ApplicantAccounts::allowsFpmRequest('fpm-fcgi', false, 'on', ['1']), 'Invalid flag enabled applicant accounts');
     $expect(SessionPolicy::current()['values'] === SessionPolicy::DEFAULTS, 'Session defaults changed');
     SessionPolicy::save(['revision'=>'new', 'staff_idle'=>'15', 'staff_maximum'=>'90', 'applicant_maximum'=>'20', 'warning'=>'2']);
     ApplicantAccounts::signIn('synthetic');
