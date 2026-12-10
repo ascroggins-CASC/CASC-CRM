@@ -42,7 +42,7 @@
         <script src="static/js/form-branching.js" defer></script>
         <script src="static/js/choice-search.js" defer></script>
         <script src="static/js/form-steps.js" defer></script>
-        <?php if (in_array($page, ['application-form', 'recruitment-form','scholarship-form','employment-form','field-group'], true)): ?><script src="static/js/choice-customizer.js" defer></script><script src="static/js/field-groups.js" defer></script><script src="static/js/form-editor.js" defer></script><script src="static/js/form-mapping.js" defer></script><?php endif; ?>
+        <?php if (in_array($page, ['application-form', 'recruitment-form','scholarship-form','employment-form','field-group'], true)): ?><script src="static/js/choice-customizer.js" defer></script><script src="static/js/field-groups.js" defer></script><script src="static/js/form-editor.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/form-editor.js') ?>" defer></script><script src="static/js/form-mapping.js" defer></script><?php endif; ?>
         <?php if ($page === 'validation-list-edit'): ?><script src="static/js/validation-lists.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/validation-lists.js') ?>" defer></script><script src="static/js/api-resource-explorer.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/api-resource-explorer.js') ?>" defer></script><?php endif; ?>
     <?php endif; ?>
     <script src="static/js/draft-recovery.js" defer></script>

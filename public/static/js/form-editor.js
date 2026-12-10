@@ -5,6 +5,7 @@
     var schema = JSON.parse(document.getElementById('application-schema').textContent);
     var maxFields = Number(root.dataset.maxFields) || 200;
     var fixedFields = root.dataset.fixedFields === 'true';
+    var libraryEditor = root.dataset.libraryEditor === 'true';
     schema.firstStep = schema.firstStep || 'Your details';
     var coreFields = JSON.parse(document.getElementById('form-core-fields').textContent);
     var coreFieldsById = new Map(coreFields.head.concat(coreFields.tail).map(function(field){return [field.id,field];}));
@@ -95,7 +96,7 @@
     var previewDialog = document.getElementById('form-preview');
     var types = {text: 'Short text', textarea: 'Long text', email: 'Email', tel: 'Phone', date: 'Date', number: 'Number', select: 'Dropdown', radio: 'Single choice', checkbox: 'Checkbox', section: 'Section heading', step: 'New step'};
     if (fixedFields) { types.password = 'Password'; }
-    if(root.dataset.libraryEditor==='true')delete types.step;
+    if (libraryEditor) { delete types.step; }
 
     function el(tag, className, text) {
         var node = document.createElement(tag);
@@ -526,7 +527,7 @@
                 var requiredLabel = el('label', 'builder-required'); requiredLabel.append(required, document.createTextNode('Required Field?'));
                 columnActions.appendChild(requiredLabel);
                 var layoutActions = el('div', 'builder-column-layout-actions');
-                if (!fieldGroup && !pairedColumns.has(field.id)) {
+                if (libraryEditor || (!fieldGroup && !pairedColumns.has(field.id))) {
                     var halfWidth = field.width === 'half';
                     var widthLabel = halfWidth ? 'full width' : 'half width';
                     var widthToggle = el('button', 'builder-width-toggle');

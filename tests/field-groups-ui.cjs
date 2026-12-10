@@ -32,10 +32,37 @@ node('script','address-group-labels').textContent=JSON.stringify({'permanent-add
 class Data{constructor(){this.values={};}set(k,v){this.values[k]=v;}}
 let sent;const window={crypto:require('node:crypto').webcrypto,addEventListener(){},location:{href:'http://localhost/'},CrmFormSteps:{init(){}}};
 const context=vm.createContext({window,document,Uint32Array,FormData:Data,URL,fetch:async(_,o)=>{sent=JSON.parse(o.body.values.schema);return {ok:true,json:async()=>({schema:{...sent,revision:2},message:'Saved'})};}});
+const libraryEditor = process.argv.includes('--library-editor');
+if (libraryEditor) {
+    root.dataset.libraryEditor = 'true';
+    document.getElementById('application-schema').textContent = JSON.stringify({...initial, fields:[
+        {id:'school',type:'select',label:'High school',options:['Example high school'],width:'half'},
+        {id:'start_year',type:'number',label:'Attended from year',options:[],width:'half'},
+    ]});
+}
 vm.runInContext(fs.readFileSync('public/static/js/field-groups.js','utf8'),context);vm.runInContext(fs.readFileSync('public/static/js/form-editor.js','utf8'),context);
 const get=id=>document.getElementById(id);
 const questionCount=()=>canvas.querySelectorAll('.builder-field').length;
 (async()=>{
+    if (libraryEditor) {
+        assert.equal(canvas.querySelectorAll('.builder-width-toggle').length, 2);
+        await get('toggle-question-width').fire('click');
+        assert.equal(canvas.children[0].classList.contains('form-field-half'), false);
+        assert.equal(canvas.children[1].classList.contains('form-field-half'), true);
+        await get('preview-form').fire('click');
+        const previewFields = get('preview-fields').querySelectorAll('.application-field');
+        assert.equal(previewFields[0].classList.contains('form-field-half'), false);
+        assert.equal(previewFields[1].classList.contains('form-field-half'), true);
+        await get('close-preview').fire('click');
+        await get('undo-form').fire('click');
+        assert.equal(canvas.children[0].classList.contains('form-field-half'), true);
+        await get('toggle-question-width').fire('click');
+        await get('save-form').fire('click');
+        assert.equal(sent.fields[0].width ?? 'full', 'full');
+        assert.equal(sent.fields[1].width, 'half');
+        console.log('Field group width passed: toggling, preview, Undo, and save.');
+        return;
+    }
     await get('add-field-group').fire('click');assert.equal(get('field-group-dialog').open,true);assert.equal(get('field-group-replace-label').hidden,true,'Existing question can be replaced');assert.equal(get('insert-field-group').textContent,'Add 5 fields');
     assert.equal(get('field-group-options').children.length,2);
     await get('cancel-field-group').fire('click');assert.equal(questionCount(),1,'Cancel inserted questions');assert.equal(document.activeElement,get('add-field-group'));
