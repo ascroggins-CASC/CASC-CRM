@@ -56,6 +56,15 @@ $newRecords = [];
 foreach (range(1, 25) as $n) { $newRecords[] = ['id' => sprintf('00000000-0000-4000-8000-%012d', $n), 'classification' => ['value' => 'VALUE' . $n], 'name' => 'Value ' . $n, 'status' => ['enabled' => true]]; }
 $new = Lists::saveAndRefresh('', $input, 0, static fn () => ['fetchedAt' => '2026-11-10T15:00:00Z', 'resources' => [$input['resource'] => $newRecords]]);
 $expect(count($new['items']) === 25, 'Combined load populated only preview rows');
+$reject(static fn () => Lists::saveAndRefresh($loaded['id'], $edited, 6, static function ($resource, $connection) use ($loaded, $snapshot, $expect): array {
+    $expect($resource === $loaded['resource'] && $connection === 'ethos-default', 'Wrong resource or connection was fetched');
+    $expect(Lists::get($loaded['id']) === $loaded, 'Fetch started with uncommitted list changes');
+    Lists::save($loaded['id'], array_replace($loaded, ['name' => 'Changed in another tab']), 6);
+    $_SESSION['concurrent_request_marker'] = true;
+    return $snapshot;
+}));
+$expect(Lists::get($loaded['id'])['revision'] === 7 && Lists::get($loaded['id'])['name'] === 'Changed in another tab'
+    && $_SESSION['concurrent_request_marker'], 'Import overwrote changes made during the fetch');
 $calls = 0;
 $reject(static fn () => Lists::saveAndRefresh($new['id'], $new, 1, static function () use (&$calls) { $calls++; return []; }));
 $expect($calls === 0, 'Stale combined load reached the API');

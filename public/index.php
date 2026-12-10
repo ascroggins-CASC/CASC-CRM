@@ -426,6 +426,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
         http_response_code(403);
         exit('This action is not allowed for your role or session.');
     }
+    $fetchListSnapshot = static function (string $resource, string $connection) use ($localPreview): array {
+        $sessionId = session_id();
+        if (!\App\Core\WorkspaceConfiguration::closeSession()) {
+            throw new \RuntimeException('The import could not release your session. Reload and try again.', 503);
+        }
+        try {
+            return DemoValidationLists::fetchSnapshot($resource, $connection);
+        } finally {
+            // A sign-out or session rotation in another tab must not be undone by this response.
+            if (!session_start(['use_cookies' => false]) || session_id() !== $sessionId
+                || !DemoAccess::verifyToken($_POST['csrf'] ?? null)
+                || (!$localPreview && (!DemoAccess::isAdmin() || !\App\Core\StaffAuth::isFpmRequest()))
+                || !WorkspaceAccess::allows(DemoAccess::role(), 'validation-list-edit')) {
+                if (session_status() === PHP_SESSION_ACTIVE) { session_abort(); }
+                throw new \RuntimeException('Your session or access changed during the import. Sign in before trying again.', 403);
+            }
+            \App\Core\WorkspaceConfiguration::load();
+        }
+    };
     try {
         if($libraryRequest) {
             $libraryId=is_string($_POST['group_id']??null)?$_POST['group_id']:'';
@@ -634,7 +653,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
         } elseif ($importRequest) {
             $revision = is_string($_POST['revision'] ?? null) && ctype_digit($_POST['revision']) ? (int) $_POST['revision'] : 0;
             set_time_limit(320);
-            DemoValidationLists::refresh($id, $revision);
+            DemoValidationLists::refresh($id, $revision, $fetchListSnapshot);
             \App\Core\WorkspaceConfiguration::commit();
             header('Location: ' . page_url('validation-list-edit', $id) . '&imported=1', true, 303); exit;
         }
@@ -669,9 +688,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
             catch (\JsonException) { throw new ApplicationValidation(['The list could not be read.']); }
             $revision = isset($_POST['revision']) && is_string($_POST['revision']) && ctype_digit($_POST['revision']) ? (int) $_POST['revision'] : 0;
             $loadChoices = ($_POST['action'] ?? '') === 'load-list-choices';
-            $input = DemoValidationLists::expandItemEdits($id, $input, $revision);
-            if ($loadChoices) { set_time_limit(320); }
-            $saved = $loadChoices ? DemoValidationLists::saveAndRefresh($id, $input, $revision) : DemoValidationLists::save($id, $input, $revision);
+            if ($loadChoices) {
+                set_time_limit(320);
+                $saved = DemoValidationLists::saveAndRefresh($id, $input, $revision, $fetchListSnapshot);
+            } else {
+                $saved = DemoValidationLists::save($id, DemoValidationLists::expandItemEdits($id, $input, $revision), $revision);
+            }
             \App\Core\WorkspaceConfiguration::commit();
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['url' => page_url('validation-list-edit', $saved['id']) . ($loadChoices ? '&imported=1#validation-list-choices' : '&saved=1')]);

@@ -121,6 +121,12 @@ final class WorkspaceConfiguration
             if (file_put_contents(self::path() . '.enabled', "Shared form/list configuration is required.\n", LOCK_EX) === false) { throw new \RuntimeException('Shared configuration marker could not be saved.', 503); }
         } finally { fclose($lock); }
     }
+    public static function closeSession(): bool
+    {
+        if (self::$revision !== null) { self::releaseDefinitions(); }
+        return session_write_close();
+    }
+
     public static function commit(): void
     {
         if (self::$revision === null) { return; }

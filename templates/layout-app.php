@@ -28,7 +28,7 @@
     <script src="static/js/demo.js" defer></script>
     <?php require __DIR__.'/postal-lookup-assets.php'; ?>
     <?php if($page==='field-groups'): ?><script src="static/js/field-group-list.js" defer></script><?php endif; ?>
-    <?php if ($page === 'validation-lists'): ?><script src="static/js/validation-list-table.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/validation-list-table.js') ?>" defer></script><?php endif; ?>
+    <?php if (in_array($page, ['validation-lists', 'validation-list-edit'], true)): ?><script src="static/js/validation-list-table.js?v=<?= filemtime(dirname(__DIR__) . '/public/static/js/validation-list-table.js') ?>" defer></script><?php endif; ?>
     <?php if (in_array($page,['admissions','recruiting'],true)): ?><script src="static/js/application-chooser.js" defer></script><?php endif; ?>
     <?php if($page==='recruiting'): ?><script src="static/js/recruitment-tabs.js" defer></script><?php endif; ?>
     <?php if (in_array($page, ['application-form-preview', 'recruitment-form-preview','scholarship-form-preview','employment-form-preview','field-group-preview'], true)): ?><script src="static/js/form-preview.js" defer></script><?php endif; ?>

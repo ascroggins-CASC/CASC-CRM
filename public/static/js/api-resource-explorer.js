@@ -6,7 +6,6 @@
     var resource = document.getElementById('api-resource');
     var resourceSearch = document.getElementById('api-resource-search');
     var searchStatus = document.getElementById('api-resource-search-status');
-    var searchTimer = null, searchSequence = 0;
     var connection = document.getElementById('api-connection');
     var connectionEpoch = 0;
     var panel = document.getElementById('api-preview-panel');
@@ -46,7 +45,7 @@
     function showUnloadedCatalog() {
         renderResourceOptions([], currentSavedResource());
         catalogLoading(false);
-        searchStatus.textContent = liveEnabled ? '' : 'Live API discovery is unavailable in this session.';
+        searchStatus.textContent = liveEnabled ? 'Loading API resources…' : 'Live API discovery is unavailable in this session.';
         syncCatalogLock();
     }
     async function request(action, fields) {
@@ -57,6 +56,9 @@
         var response = await fetch(form.dataset.saveUrl, {method: 'POST', body: data, credentials: 'same-origin', headers: {Accept: 'application/json'}});
         if (response.status === 401 || response.status === 403 || response.redirected) {
             throw new Error('Your session could not load API data. Reload the page and sign in again if prompted.');
+        }
+        if (response.status === 504) {
+            throw new Error('The gateway timed out waiting for API data. Try again.');
         }
         var result;
         try { result = await response.json(); } catch (error) { throw new Error('The request could not finish. Check your connection and reload if your session changed.'); }
@@ -75,21 +77,16 @@
             resource.value = previous;
         } else { resource.value = ''; }
     }
-    async function filterResources() {
-        if (syncCatalogLock()) { return; }
-        if (!resourceSearch || !resources || resourceSearch.disabled) { return; }
-        var ticket = ++searchSequence, epoch = connectionEpoch;
-        searchStatus.textContent = 'Filtering resources…';
-        try {
-            var result = await request('api-resources', {search: resourceSearch.value});
-            if (ticket !== searchSequence || epoch !== connectionEpoch) { return; }
-            renderResourceOptions(result.resources, resource.value);
-            searchStatus.textContent = result.matchedResources + ' of ' + result.totalResources + ' resources match.';
-        } catch (error) { if (ticket === searchSequence && epoch === connectionEpoch) { searchStatus.textContent = error.message; } }
+    function filterResources() {
+        if (syncCatalogLock() || !resourceSearch || !resources || resourceSearch.disabled) { return; }
+        var query = resourceSearch.value.trim().replace(/^[*%]+|[*%]+$/g, '').toLowerCase();
+        var matches = resources.filter(function (entry) { return entry.name.toLowerCase().includes(query); });
+        renderResourceOptions(matches, resource.value);
+        searchStatus.textContent = query
+            ? matches.length + ' of ' + resources.length + ' resources match.'
+            : resources.length + ' resources available.';
     }
-    if (resourceSearch) { resourceSearch.addEventListener('input', function () {
-        searchSequence++; clearTimeout(searchTimer); searchTimer = setTimeout(filterResources, 250);
-    }); }
+    if (resourceSearch) { resourceSearch.addEventListener('input', filterResources); }
     var mappingPanel = document.getElementById('api-field-mapping');
     var mappingKeys = ['code', 'label', 'description', 'active'];
     var availabilityValue = document.getElementById('map-active-value');
@@ -311,19 +308,19 @@
         var previous = resource.value || currentSavedResource();
         var epoch = connectionEpoch;
         if (!liveEnabled) { showUnloadedCatalog(); return; }
-        clearTimeout(searchTimer); searchSequence++;
         catalogLoading(true);
         catalogRequest = (async function () {
             try {
                 var result = await request('api-resources', {refresh: force ? '1' : '0'});
                 if (epoch !== connectionEpoch) { return; }
+                if (!Array.isArray(result.resources)) { throw new Error('The server did not return an API resource list. Try again.'); }
                 resources = result.resources;
                 renderResourceOptions(resources, previous);
                 catalogLoading(false);
                 if (resourceSearch) {
                     resourceSearch.disabled = source.value !== 'api' || resource.disabled;
                     searchStatus.textContent = resources.length + ' resources available.';
-                    if (resourceSearch.value.trim()) { await filterResources(); }
+                    if (resourceSearch.value.trim()) { filterResources(); }
                 }
                 renderMappings();
                 if (source.value === 'api' && !saved.id && !saved.paged) { await preview(); }
@@ -347,7 +344,7 @@
         delete form.dataset.apiSourceCount;
         connectionEpoch++; sequence++; catalogRequest = null; resources = null; fields = []; fieldValues = {}; fieldsLoaded = false; pendingMapping = {};
         reload.disabled = !liveEnabled;
-        if (resourceSearch) { clearTimeout(searchTimer); searchSequence++; resourceSearch.value = ''; searchStatus.textContent = ''; }
+        if (resourceSearch) { resourceSearch.value = ''; }
         resource.replaceChildren(); option(resource, '', 'Choose an API resource'); resource.value = '';
         lastPreview = null; tableBox.replaceChildren(); renderMappings(); document.getElementById('list-save-state').textContent = 'Unsaved changes';
         load(false);

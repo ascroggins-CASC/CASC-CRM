@@ -211,10 +211,10 @@
 .api-preview-column-options { padding: 16px 24px; border-top: 1px solid var(--border); }
 .api-preview-column-options .check { display: flex; gap: 8px; align-items: center; }
 .api-preview-column-options p { margin-top: 8px; }
-.list-editor-save-actions { display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-shrink: 0; }
+.list-editor-save-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.list-editor-save-actions #list-save-state { max-width: min(32vw, 24rem); text-align: right; }
 .list-choice-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
-@media (max-width: 650px) { .list-editor-save-actions { justify-content: space-between; flex-wrap: wrap; } }
 .stat h2 { font-weight: 500; }
 .stat p { font-size: .8rem; }
 .empty-state { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 56px 24px; }
@@ -290,7 +290,17 @@ h1 { font-size: clamp(1.4rem, 2.4vw, 1.85rem); letter-spacing: -.035em; }
 .validation-list-editor-heading .btn { flex: none; }
 .validation-list-editor-intro { margin-bottom: 26px; }
 #validation-list-choices,
+#api-preview-panel,
+#list-error,
 #validation-list-form :where(input, select, textarea, button, summary) { scroll-margin-top: 120px; }
+@media (max-width: 650px) {
+    .list-editor-save-actions { flex-direction: column-reverse; gap: 4px; align-items: flex-end; }
+    .list-editor-save-actions #list-save-state { max-width: 42vw; }
+    #validation-list-choices,
+    #api-preview-panel,
+    #list-error,
+    #validation-list-form :where(input, select, textarea, button, summary) { scroll-margin-top: 170px; }
+}
 .date-label { font-size: .85rem; color: var(--muted); }
 .overview-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 26px; }
 .form-module-cards .stat-value { display: block; }

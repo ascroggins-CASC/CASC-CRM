@@ -1,24 +1,22 @@
 (function () {
     'use strict';
     var table = document.getElementById('validation-lists-table');
-    if (!table) { return; }
-    var body = table.querySelector('tbody');
-    var rows = Array.from(body.children).map(function (row, index) { return {node:row,index:index}; });
-    var buttons = Array.from(table.querySelectorAll('[data-sort-column]'));
-    var active = null, descending = false;
     var deleteDialog = document.getElementById('validation-list-delete');
     if (deleteDialog) {
         var deleteForm = document.getElementById('delete-validation-list');
         var deleteUrl = deleteForm.getAttribute('action');
         var deleteError = document.getElementById('list-delete-error');
         var deleteOpener, deleting = false;
-        table.querySelectorAll('[data-delete-list]').forEach(function (button) {
+        document.querySelectorAll('[data-delete-list]').forEach(function (button) {
             button.addEventListener('click', function () {
                 if (button.disabled) { return; }
                 deleteOpener = button;
                 deleteForm.elements.list_id.value = button.dataset.deleteList;
                 deleteForm.elements.revision.value = button.dataset.revision;
-                document.getElementById('list-delete-description').textContent = 'Delete “' + button.dataset.listName + '”?';
+                var discard = button.hasAttribute('data-discard-list');
+                document.getElementById('list-delete-title').textContent = discard ? 'Discard imported list?' : 'Delete validation list?';
+                document.getElementById('list-delete-description').textContent = (discard ? 'Discard “' : 'Delete “') + button.dataset.listName + '”?';
+                deleteForm.querySelector('[type="submit"]').textContent = discard ? 'Discard list' : 'Delete list';
                 document.getElementById('list-delete-impact').textContent = button.hasAttribute('data-delete-example')
                     ? 'This removes the example from Validation lists. Its choices stay on the starter form.'
                     : 'This permanently removes the unused list and its choices.';
@@ -48,6 +46,11 @@
             } finally { deleting = false; submit.disabled = false; }
         });
     }
+    if (!table) { return; }
+    var body = table.querySelector('tbody');
+    var rows = Array.from(body.children).map(function (row, index) { return {node:row,index:index}; });
+    var buttons = Array.from(table.querySelectorAll('[data-sort-column]'));
+    var active = null, descending = false;
     var dialog = document.getElementById('validation-list-history'), opener;
     if (dialog) {
         table.querySelectorAll('[data-list-history]').forEach(function (button) {

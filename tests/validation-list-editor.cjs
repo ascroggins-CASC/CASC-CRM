@@ -14,9 +14,9 @@ function setup(source, id, usedCodes = [], runtime = {}) {
     const list = {id, source, revision: 1, usedCodes, items: [{code: 'ONE', label: 'Original choice', description: 'Original help', active: true}]};
     if (runtime.items) { list.items = runtime.items; }
     if (runtime.paged) { list.paged=true; list.pagination={page:1,pages:3,matches:120,total:120}; list.syncedAt='synthetic'; }
-    const elements = Object.fromEntries(['validation-list-form', 'validation-list-data', 'validation-list-items', 'list-source', 'save-list', 'list-save-state', 'api-resource-field', 'api-readonly-note', 'add-list-choice', 'no-list-choices', 'list-error', 'list-name', 'list-description', 'api-resource','load-api-choices','save-list-bottom'].map(id => [id, Object.assign(node(), {id})]));
+    const elements = Object.fromEntries(['validation-list-form', 'validation-list-data', 'validation-list-items', 'list-source', 'save-list', 'list-save-state', 'api-resource-field', 'api-readonly-note', 'add-list-choice', 'no-list-choices', 'list-error', 'list-name', 'list-description', 'api-resource','load-api-choices'].map(id => [id, Object.assign(node(), {id})]));
     elements['validation-list-form'].querySelectorAll = () => [elements['list-name'],elements['api-resource'],elements['add-list-choice']];
-    for(const id of ['list-choice-pager','list-choice-search','list-choice-page-status','list-choice-previous','list-choice-next']) elements[id]=node();
+    for(const id of ['list-choice-pager','list-choice-count','list-choice-search','list-choice-page-status','list-choice-previous','list-choice-next']) elements[id]=node();
     elements['validation-list-data'].textContent = JSON.stringify(list); elements['list-source'].value = source;
     elements['api-connection'] = Object.assign(node(), {value:'ethos-default',selectedOptions:[{dataset:{sis:'colleague'}}]});
     for (const id of ['open-list-csv','cancel-list-csv','list-csv-import','list-csv-file','list-csv-status','list-csv-add',
@@ -33,6 +33,22 @@ assert.equal(alphabetical.label().value,'Alpha');
 assert.equal(alphabetical.elements['validation-list-items'].children[0].children[2].children[0].value,'Alpha help');
 alphabetical.elements['validation-list-items'].children[0].children[4].children[0].listeners.click();
 assert.equal(alphabetical.label().value,'Zulu','Removal used display position instead of source identity');
+const customDirectory = setup('local', 'custom', [], {items:Array.from({length:51}, (_, index) => ({
+    code:'CHOICE-' + (index + 1), label:'Option ' + (index + 1), description:'', active:true
+}))});
+const local = customDirectory.elements;
+assert.equal(local['list-choice-count'].textContent, '51 choices');
+assert.equal(local['validation-list-items'].children.length, 50);
+local['list-choice-next'].listeners.click();
+assert.equal(customDirectory.label().value, 'Option 51');
+local['list-choice-search'].value = 'choice-51';
+local['list-choice-search'].listeners.input();
+assert.equal(local['list-choice-page-status'].textContent, 'Showing 1–1 of 1');
+assert.equal(local['list-choice-count'].textContent, '51 choices');
+local['add-list-choice'].listeners.click();
+assert.equal(local['list-choice-search'].value, '');
+assert.equal(local['list-choice-count'].textContent, '52 choices');
+assert.equal(local['validation-list-items'].lastElementChild.querySelector('input').value, '');
 const api = setup('api', 'terms');
 api.select('local');
 api.label().value = 'Custom draft label'; api.label().listeners.input();

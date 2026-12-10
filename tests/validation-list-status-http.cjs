@@ -15,6 +15,8 @@ function termRow(body){const match=body.match(/<tr data-record[^>]*data-sort-nam
     assert.deepEqual(names,names.slice().sort((a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'})),'Initial HTML is not alphabetical');
     const csvRoute = '?page=validation-list-edit';
     const csvEditor = (await request(csvRoute)).body;
+    assert.match(csvEditor, /class="validation-list-editor-heading"[\s\S]*?id="list-save-state"[\s\S]*?id="save-list"/);
+    assert.doesNotMatch(csvEditor, /id="save-list-bottom"/);
     assert.match(csvEditor, /<section[^>]*id="validation-list-choices"[^>]*>(?:(?!<\/section>)[\s\S])*id="list-choice-search"/);
     assert.match(csvEditor, /id="open-list-csv"[^>]*>Import CSV/);
     assert.match(csvEditor, /<dialog id="list-csv-import"[\s\S]*?Download CSV template/);

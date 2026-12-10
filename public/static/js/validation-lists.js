@@ -9,17 +9,24 @@
     var pager = document.getElementById('list-choice-pager');
     var pageSearch = document.getElementById('list-choice-search');
     var pageStatus = document.getElementById('list-choice-page-status');
+    var choiceCount = document.getElementById('list-choice-count');
+    var pageSize = 50, localPage = 1;
     var previousPage = document.getElementById('list-choice-previous'), nextPage = document.getElementById('list-choice-next');
     var pageSequence = 0, pageTimer;
     function remember(item) { if (paged) { edits.set(item.code, {code:item.code,description:item.description,active:item.active}); } }
     function pageInfo() {
-        if (!paged) { return; }
         pager.hidden = false;
-        var first = pagination.matches ? (pagination.page - 1) * 50 + 1 : 0;
-        pageStatus.textContent = 'Showing ' + first + '\u2013' + Math.min(pagination.page * 50, pagination.matches) + ' of ' + pagination.matches.toLocaleString() + ' matching choices (' + pagination.total.toLocaleString() + ' total).';
-        previousPage.disabled = pagination.page <= 1; nextPage.disabled = pagination.page >= pagination.pages;
+        choiceCount.hidden = false;
+        choiceCount.textContent = pagination.total.toLocaleString() + (pagination.total === 1 ? ' choice' : ' choices');
+        var first = (pagination.page - 1) * pageSize + 1;
+        pageStatus.textContent = pagination.matches
+            ? 'Showing ' + first.toLocaleString() + '\u2013' + Math.min(pagination.page * pageSize, pagination.matches).toLocaleString() + ' of ' + pagination.matches.toLocaleString()
+            : '';
+        previousPage.disabled = pagination.page <= 1;
+        nextPage.disabled = pagination.page >= pagination.pages;
     }
     async function loadPage(number) {
+        if (!paged) { localPage = number; render(); return; }
         var ticket = ++pageSequence;
         pageStatus.textContent = 'Loading choices\u2026'; previousPage.disabled = true; nextPage.disabled = true;
         var data = new FormData(); data.set('action','list-choice-page'); data.set('csrf',form.dataset.csrf);
@@ -34,16 +41,19 @@
             render();
         } catch (error) { if (ticket === pageSequence) { pageStatus.textContent = error.message; previousPage.disabled = false; nextPage.disabled = false; } }
     }
-    if (paged) {
-        previousPage.addEventListener('click',function () { loadPage(Math.max(1,pagination.page - 1)); });
-        nextPage.addEventListener('click',function () { loadPage(pagination.page + 1); });
-        pageSearch.addEventListener('input',function () { pageSequence++; clearTimeout(pageTimer); pageTimer = setTimeout(function () { loadPage(1); },300); });
-    }
+    previousPage.addEventListener('click', function () { loadPage(Math.max(1, pagination.page - 1)); });
+    nextPage.addEventListener('click', function () { loadPage(pagination.page + 1); });
+    pageSearch.addEventListener('input', function () {
+        if (!paged) { loadPage(1); return; }
+        pageSequence++;
+        clearTimeout(pageTimer);
+        pageTimer = setTimeout(function () { loadPage(1); }, 300);
+    });
     form.addEventListener('keydown', function (event) {
         if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) { return; }
         if (!event.target.matches('input:not([type="submit"], [type="button"], [type="reset"])')) { return; }
         event.preventDefault();
-        if (paged && event.target === pageSearch && !event.repeat) {
+        if (event.target === pageSearch && !event.repeat) {
             clearTimeout(pageTimer);
             loadPage(1);
         }
@@ -56,8 +66,11 @@
     var rows = document.getElementById('validation-list-items');
     var source = document.getElementById('list-source');
     var loadChoicesButton = document.getElementById('load-api-choices');
+    var loadChoicesLabel = loadChoicesButton && loadChoicesButton.textContent;
+    var reviewMapping = document.getElementById('review-api-mapping');
+    var discardList = document.getElementById('discard-imported-list');
     var apiImportStatus = document.getElementById('api-import-status');
-    var saveButtons = [document.getElementById('save-list'), document.getElementById('save-list-bottom'), loadChoicesButton].filter(Boolean);
+    var saveButtons = [document.getElementById('save-list'), loadChoicesButton].filter(Boolean);
     var saving = false;
     var csvOpen = document.getElementById('open-list-csv');
     var connectionControl = document.getElementById('api-connection');
@@ -76,7 +89,9 @@
     }
     function render() {
         var api = source.value === 'api'; rows.replaceChildren();
-        if (paged) { source.disabled = true; pageInfo(); }
+        if (reviewMapping) { reviewMapping.hidden = !api; }
+        if (discardList) { discardList.disabled = saving; }
+        if (paged) { source.disabled = true; }
         if (loadChoicesButton) { loadChoicesButton.hidden = !api; loadChoicesButton.disabled = saving || !importAvailable(); }
         var connectionHelp = document.getElementById('api-connection-help');
         if (connectionHelp) {
@@ -97,8 +112,8 @@
         document.getElementById('add-list-choice').disabled = api || list.items.length >= 500;
         document.getElementById('add-list-choice').hidden = api;
         if (csvOpen) { csvOpen.hidden = api || paged; }
-        document.getElementById('no-list-choices').hidden = list.items.length !== 0;
-        if (paged) { document.getElementById('no-list-choices').textContent = 'No matching choices. Try a different search.'; }
+        var query = pageSearch.value.trim();
+        var empty = document.getElementById('no-list-choices');
         // Sort only the displayed rows: API ownership checks retain the source array order.
         var terms = list.id === 'terms' || list.resource === 'academic-periods';
         var displayed = list.items.map(function (item, index) { return {item: item, index: index}; });
@@ -111,6 +126,21 @@
             }
             return a.item.label.localeCompare(b.item.label, undefined, {sensitivity: 'base', numeric: true}) || a.index - b.index;
         });
+        if (!paged) {
+            var search = query.toLowerCase();
+            if (search) {
+                displayed = displayed.filter(function (entry) {
+                    return (entry.item.label + ' ' + entry.item.code).toLowerCase().includes(search);
+                });
+            }
+            var pages = Math.max(1, Math.ceil(displayed.length / pageSize));
+            localPage = Math.min(localPage, pages);
+            pagination = {page:localPage, pages:pages, matches:displayed.length, total:list.items.length};
+            displayed = displayed.slice((localPage - 1) * pageSize, localPage * pageSize);
+        }
+        pageInfo();
+        empty.hidden = displayed.length !== 0;
+        empty.textContent = query ? 'No matching choices. Try a different search.' : 'No choices yet.';
         displayed.forEach(function (entry) {
             var item = entry.item, index = entry.index;
             var row = document.createElement('tr');
@@ -141,7 +171,15 @@
         }
         list.source = source.value; document.getElementById('list-error').hidden = true; changed(); render();
     });
-    document.getElementById('add-list-choice').addEventListener('click', function () { if (source.value === 'api' || list.items.length >= 500) { return; } list.items.push({code: '', label: '', description: '', active: true}); changed(); render(); rows.lastElementChild.querySelector('input').focus(); });
+    document.getElementById('add-list-choice').addEventListener('click', function () {
+        if (source.value === 'api' || list.items.length >= 500) { return; }
+        list.items.push({code: '', label: '', description: '', active: true});
+        pageSearch.value = '';
+        localPage = Math.ceil(list.items.length / pageSize);
+        changed();
+        render();
+        rows.lastElementChild.querySelector('input').focus();
+    });
     if (csvOpen) {
         var csvDialog = document.getElementById('list-csv-import');
         var csvFile = document.getElementById('list-csv-file');
@@ -305,6 +343,7 @@
         if (paged) { delete payload.items; delete payload.pagination; payload.itemEdits = Array.from(edits.values()); }
         var data = new FormData(); data.set('action', loadingChoices ? 'load-list-choices' : 'save-list'); data.set('csrf', form.dataset.csrf); data.set('revision', list.revision); data.set('list', JSON.stringify(payload));
         var errorBox = document.getElementById('list-error'); errorBox.hidden = true; saving = true; saveButtons.forEach(function (button) { button.disabled = true; }); document.getElementById('list-save-state').textContent = 'Saving…';
+        if (discardList) { discardList.disabled = true; }
         var lockedControls = [];
         if (loadingChoices) {
             loadChoicesButton.textContent = 'Loading choices…';
@@ -334,7 +373,8 @@
             document.getElementById('list-save-state').textContent = loadingChoices ? 'Import not confirmed' : 'Not saved';
         } finally {
             lockedControls.forEach(function (entry) { entry[0].disabled = entry[1]; });
-            if (loadChoicesButton) { loadChoicesButton.textContent = 'Save mapping & load choices'; }
+            if (loadChoicesButton) { loadChoicesButton.textContent = loadChoicesLabel; }
+            if (discardList) { discardList.disabled = false; }
             saving = false; saveButtons.forEach(function (button) { button.disabled = false; });
             if (loadChoicesButton) { loadChoicesButton.disabled = !importAvailable(); } }
     });

@@ -16,9 +16,8 @@ let slowResolve = null, slow = false, withDescription = false;
 let emptyPreview = false;
 let catalogFailure = false;
 let catalogResolve = null, slowCatalog = true;
-let searchCallback;
 class Data { constructor() { this.values = {}; } set(key,value) { this.values[key] = value; } }
-const context = {document: {getElementById:id=>elements[id],createElement:tag=>node(tag)},FormData:Data,setTimeout:fn=>{searchCallback=fn;return 1;},clearTimeout:()=>{searchCallback=null;},
+const context = {document: {getElementById:id=>elements[id],createElement:tag=>node(tag)},FormData:Data,
     fetch:async (url, options) => {
         const fields = options.body.values; calls.push(fields);
         assert.equal(fields.csrf,'synthetic-csrf');
@@ -86,15 +85,15 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
     assert.equal(table.children[2].children[0].children[1].textContent,'<script>literal</script>','Preview was not text-only');
     const beforeSearch=calls.length;
     const search=elements['api-resource-search'];
-    search.value='ACADEM';search.listeners.input();await searchCallback();
+    search.value='ACADEM';search.listeners.input();
     assert.deepEqual(elements['api-resource'].children.filter(option=>option.value).map(option=>option.value),['academic-periods','student-types']);
     assert.equal(elements['api-resource'].value,'student-types','Filtering changed the selected mapping resource');
     assert.match(elements['api-resource-search-status'].textContent,/1 of 2/);
-    search.value='no-match';search.listeners.input();await searchCallback();
+    search.value='no-match';search.listeners.input();
     assert.match(elements['api-resource-search-status'].textContent,/0 of 2/);
-    search.value='';search.listeners.input();await searchCallback();
+    search.value='';search.listeners.input();
     assert.equal(elements['api-resource'].children.length,3);
-    assert.ok(calls.slice(beforeSearch).every(call=>call.action==='api-resources'),'Filtering requested new record previews');
+    assert.equal(calls.length,beforeSearch,'Filtering made another server request');
     const beforeToggle = calls.length;
     elements['api-show-all-columns'].checked=true;elements['api-show-all-columns'].listeners.change();
     assert.ok(headers().includes('id') && headers().includes('category') && headers().includes('relation'),'Show all did not restore technical columns');

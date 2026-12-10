@@ -190,10 +190,23 @@ final class DemoValidationLists
     public static function saveAndRefresh(string $id, mixed $input, int $revision, ?callable $fetch = null): array
     {
         if (!is_array($input) || ($input['source'] ?? null) !== 'api') { throw new ApplicationValidation(['Choose API as the source before loading choices.']); }
+        // Validate the complete draft before fetching without publishing it to the session.
         $before = $_SESSION;
         try {
-            $saved = self::save($id, $input, $revision);
-            self::refresh($saved['id'], $saved['revision'], $fetch);
+            $draft = self::save($id, self::expandItemEdits($id, $input, $revision), $revision);
+            [$resource, $connection] = self::referenceSource($draft);
+        } finally {
+            $_SESSION = $before;
+        }
+        unset($before, $draft);
+
+        $snapshot = ($fetch ?? self::fetchSnapshot(...))($resource, $connection);
+
+        // The HTTP caller reloads current state after the fetch. Validate again against it.
+        $before = $_SESSION;
+        try {
+            $saved = self::save($id, self::expandItemEdits($id, $input, $revision), $revision);
+            self::import($saved['id'], $saved['revision'], $snapshot);
             return self::get($saved['id']);
         } catch (\Throwable $error) {
             $_SESSION = $before;
@@ -205,18 +218,27 @@ final class DemoValidationLists
     public static function refresh(string $id, int $revision, ?callable $fetch = null): void
     {
         $list = self::get($id);
-        if (!$list || $list['source'] !== 'api' || EthosReferenceData::resourceFor($list) === null) { throw new ApplicationValidation(['Choose a supported Colleague resource and save the list before refreshing.']); }
+        [$resource, $connection] = self::referenceSource($list);
         if ($list['revision'] !== $revision) { throw new \RuntimeException('This list changed. Reload before refreshing.', 409); }
-        $resource = EthosReferenceData::resourceFor($list);
-        $connection = $list['connection'] ?? 'ethos-default';
-        $fetch ??= static function () use ($resource, $connection): array {
-            require_once dirname(__DIR__) . '/ApiConfig/ApiConnections.php';
-            \App\Modules\ApiConfig\ApiConnections::requireImportSupport($connection);
-            $result = \App\Modules\ApiConfig\ApiConnections::run('fetch', $resource, $connection);
-            if (!$result['success']) { throw new ApplicationValidation([$result['message']]); }
-            return ['connection' => $connection, 'fetchedAt' => gmdate('c'), 'resources' => [$resource => $result['data']]];
-        };
-        self::import($id, $revision, $fetch());
+        self::import($id, $revision, ($fetch ?? self::fetchSnapshot(...))($resource, $connection));
+    }
+
+    private static function referenceSource(?array $list): array
+    {
+        $resource = $list !== null && $list['source'] === 'api' ? EthosReferenceData::resourceFor($list) : null;
+        if ($resource === null) {
+            throw new ApplicationValidation(['Choose a supported Colleague resource and save the list before refreshing.']);
+        }
+        return [$resource, $list['connection'] ?? 'ethos-default'];
+    }
+
+    public static function fetchSnapshot(string $resource, string $connection): array
+    {
+        require_once dirname(__DIR__) . '/ApiConfig/ApiConnections.php';
+        \App\Modules\ApiConfig\ApiConnections::requireImportSupport($connection);
+        $result = \App\Modules\ApiConfig\ApiConnections::run('fetch', $resource, $connection);
+        if (!$result['success']) { throw new ApplicationValidation([$result['message']]); }
+        return ['connection' => $connection, 'fetchedAt' => gmdate('c'), 'resources' => [$resource => $result['data']]];
     }
 
     public static function import(string $id, int $revision, ?array $snapshot = null): void
