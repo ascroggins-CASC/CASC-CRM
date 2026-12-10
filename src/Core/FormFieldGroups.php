@@ -6,6 +6,7 @@ require_once __DIR__.'/FieldGroupLibrary.php';
 /** Versioned templates expand to ordinary questions; bindings come from this allowlist. */
 final class FormFieldGroups
 {
+    public const TERMS_LIST_ID = 'delivered_terms';
     public const ADDRESS_GROUPS = ['permanent-address'=>'Permanent address', 'mailing-address'=>'Mailing address', 'guardian-address'=>'Parent / guardian address'];
 
     public static function enabled(): bool { return (require dirname(__DIR__,2).'/config/field-groups.php')===true; }
@@ -46,8 +47,8 @@ final class FormFieldGroups
             $lists[$id] = ['id' => $id, 'name' => $name, 'description' => '', 'source' => 'local',
                 'resource' => '', 'revision' => 1, 'items' => []];
         }
-        $lists['delivered_terms'] = [
-            'id' => 'delivered_terms', 'name' => 'Terms', 'description' => '', 'source' => 'local',
+        $lists[self::TERMS_LIST_ID] = [
+            'id' => self::TERMS_LIST_ID, 'name' => 'Terms', 'description' => '', 'source' => 'local',
             'resource' => '', 'revision' => 1, 'items' => [], 'kind' => 'academic_terms',
         ];
         return $lists;

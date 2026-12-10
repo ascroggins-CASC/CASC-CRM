@@ -1,5 +1,20 @@
-<div class="page-head"><div><p class="eyebrow">SHARED FORM TOOLS</p><h1>One list. Every application.</h1><p class="muted intro">Keep choices consistent, give them context, and reuse them wherever they belong.</p></div><a class="btn btn-primary" href="<?= e(page_url('validation-list-edit')) ?>"><?= icon('plus') ?> New validation list</a></div>
-<?php $sortedLists = \App\Modules\ValidationLists\DemoValidationLists::all(); ?>
+<?php
+require_once dirname(__DIR__, 3) . '/src/Core/FormFieldGroups.php';
+$sortedLists = \App\Modules\ValidationLists\DemoValidationLists::all();
+$deliveredTermsId = \App\Core\FormFieldGroups::TERMS_LIST_ID;
+?>
+<div class="page-head">
+    <div><p class="eyebrow">SHARED FORM TOOLS</p><h1>One list. Every application.</h1><p class="muted intro">Keep choices consistent, give them context, and reuse them wherever they belong.</p></div>
+    <div class="user-row-actions">
+        <?php if (!isset($sortedLists[$deliveredTermsId])): ?>
+            <form method="post" action="<?= e(page_url('validation-lists')) ?>">
+                <input type="hidden" name="csrf" value="<?= e(\App\Core\DemoAccess::token()) ?>">
+                <button type="submit" class="btn" name="action" value="add-delivered-terms">Add delivered Terms</button>
+            </form>
+        <?php endif; ?>
+        <a class="btn btn-primary" href="<?= e(page_url('validation-list-edit')) ?>"><?= icon('plus') ?> New validation list</a>
+    </div>
+</div>
 <?php if ($sortedLists !== []): ?>
 <div class="notice">Create custom lists here or import reference choices from a configured Colleague TEST connection. Lists marked “Not imported” have not loaded choices from Colleague.<?php if (array_filter($sortedLists, \App\Modules\ValidationLists\DemoValidationLists::isStarterExample(...))): ?> Removing a starter example keeps its choices on the starter form.<?php endif; ?> Lists used by other forms or saved records are protected.</div>
 <?php endif; ?>
@@ -33,7 +48,7 @@ foreach ($sortedLists as $list):
         'modifiedAt'=>$formatAuditDate($list['modifiedAt'] ?? null), 'modifiedBy'=>$list['modifiedBy']['name'] ?? 'Not recorded'];
 ?>
 <tr data-record data-status="<?= e($sourceLabel) ?>" data-sort-name="<?= e($list['name']) ?>" data-sort-source="<?= e($sourceLabel) ?>" data-sort-active="<?= $activeCount ?>" data-sort-used="<?= $used ?>" data-sort-modified="<?= e($modified ? $modified->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z') : '') ?>">
-<td><a class="person-link" href="<?= e(page_url('validation-list-edit', $list['id'])) ?>"><?= e($list['name']) ?></a><?php if ($example): ?> <span class="preview-label">Example</span><?php endif; ?><?php if(!empty($list['disabled'])): ?> <span class="list-disabled-badge">Disabled</span><?php endif; ?><p class="muted small list-summary"><?= e($list['description']) ?></p></td>
+<td><a class="person-link" href="<?= e(page_url('validation-list-edit', $list['id'])) ?>"><?= e($list['name']) ?></a><?php if ($example): ?> <span class="preview-label">Example</span><?php endif; ?><?php if ($list['id'] === $deliveredTermsId): ?> <span class="preview-label">Delivered</span><?php endif; ?><?php if(!empty($list['disabled'])): ?> <span class="list-disabled-badge">Disabled</span><?php endif; ?><p class="muted small list-summary"><?= e($list['description']) ?></p></td>
 <td><?= badge($sourceLabel) ?><span class="muted small block"><?= $list['source'] === 'api' ? (isset($list['syncedAt']) ? 'Colleague snapshot imported' : 'Not imported') : 'Managed in CRM' ?></span></td>
 <td><?= $activeCount ?> <span class="muted small">of <?= count($list['items']) ?></span></td>
 <td><?= $used ? e($used) . ' field(s)' : '<span class="muted">Not yet used</span>' ?></td>

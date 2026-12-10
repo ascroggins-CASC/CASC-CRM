@@ -9,6 +9,8 @@ require_once __DIR__ . '/EthosReferenceData.php';
 /** Reusable reference lists in private demo sessions; no API calls are made. */
 final class DemoValidationLists
 {
+    private const MAX_LISTS = 100;
+
     /** Institution directories are larger than ordinary reference lists; all imports remain bounded. */
     public static function choiceLimit(array $list): int
     {
@@ -33,6 +35,17 @@ final class DemoValidationLists
 
     public static function all(): array { self::seed(); return $_SESSION['validation_lists']; }
     public static function get(string $id): ?array { return self::all()[$id] ?? null; }
+
+    public static function addDeliveredTerms(): bool
+    {
+        require_once dirname(__DIR__, 2) . '/src/Core/FormFieldGroups.php';
+        $id = \App\Core\FormFieldGroups::TERMS_LIST_ID;
+        $lists = self::all();
+        if (isset($lists[$id])) { return false; }
+        if (count($lists) >= self::MAX_LISTS) { throw new ApplicationValidation(['This demo supports up to 100 lists.']); }
+        $_SESSION['validation_lists'][$id] = \App\Core\FormFieldGroups::starterLists()[$id];
+        return true;
+    }
 
     /** Retire a list from new selections without changing existing forms or record snapshots. */
     public static function setDisabled(string $id,bool $disabled,int $revision): array
@@ -481,7 +494,7 @@ final class DemoValidationLists
                 foreach ($items as &$item) { $item += $original[$item['code']]; } unset($item);
             }
         }
-        if ($existing === null && count(self::all()) >= 100) { throw new ApplicationValidation(['This demo supports up to 100 lists.']); }
+        if ($existing === null && count(self::all()) >= self::MAX_LISTS) { throw new ApplicationValidation(['This demo supports up to 100 lists.']); }
         $id = $existing['id'] ?? 'list_' . bin2hex(random_bytes(6));
         $saved = ['id' => $id, 'name' => trim($input['name']), 'description' => trim($input['description']), 'source' => $input['source'], 'resource' => trim($input['resource']), 'items' => $items, 'revision' => $revision + 1];
         if (($existing['kind'] ?? '') === 'academic_terms') { $saved['kind'] = 'academic_terms'; }
