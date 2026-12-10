@@ -285,8 +285,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && empty($sampleCleanupError))
     $imapRequest = $page === 'email' && in_array($_POST['action'] ?? '', ['save-imap', 'test-imap'], true);
     $googleSettingsRequest = $page === 'signin' && in_array($_GET['tab'] ?? '', ['', 'google'], true)
         && ($_POST['action'] ?? '') === 'save-applicant-google';
-    $portalUrlRequest = $page === 'signin' && ($_GET['tab'] ?? '') === 'applicant'
-        && ($_POST['action'] ?? '') === 'save-applicant-portal-url';
+    $portalUrlRequest = $page === 'email' && ($_POST['action'] ?? '') === 'save-applicant-portal-url';
     if ($smtpRequest || $imapRequest || $googleSettingsRequest || $portalUrlRequest) {
         $staff = \App\Core\StaffAuth::user();
         $testSmtp = ($_POST['action'] ?? '') === 'test-smtp';
@@ -322,8 +321,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && empty($sampleCleanupError))
             require_once dirname(__DIR__) . '/modules/Email/SmtpSettings.php';
             if ($portalUrlRequest) {
                 \App\Modules\Email\SmtpSettings::savePortalUrl($_POST['portal_url'] ?? null, $_POST['revision'] ?? null);
-                $_SESSION['applicant_portal_url_saved'] = true;
-                header('Location: ' . page_url('signin') . '&tab=applicant#applicant-portal-url', true, 303); exit;
+                $_SESSION['email_notice'] = 'Applicant portal URL saved.';
+                header('Location: ' . page_url('email') . '#smtp-portal', true, 303); exit;
             }
             if ($testSmtp) {
                 $smtp = \App\Modules\Email\SmtpSettings::current();

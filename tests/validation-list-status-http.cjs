@@ -16,7 +16,10 @@ function termRow(body){const match=body.match(/<tr data-record[^>]*data-sort-nam
     const csvRoute = '?page=validation-list-edit';
     const csvEditor = (await request(csvRoute)).body;
     assert.match(csvEditor, /class="validation-list-editor-heading"[\s\S]*?id="list-save-state"[\s\S]*?id="save-list"/);
-    assert.doesNotMatch(csvEditor, /id="save-list-bottom"/);
+    assert.doesNotMatch(csvEditor, /id="save-list-bottom"|id="review-api-mapping"/);
+    assert.match(csvEditor, /class="list-editor-buttons">\s*<a[^>]+data-list-leave[^>]*>Cancel<\/a>/);
+    assert.match(csvEditor, /<dialog id="validation-list-leave"[\s\S]*?Leave without saving/);
+    assert.doesNotMatch(csvEditor.match(/<section[^>]+id="validation-list-choices"[\s\S]*?<\/section>/)[0], />Cancel<\/a>/);
     assert.match(csvEditor, /<section[^>]*id="validation-list-choices"[^>]*>(?:(?!<\/section>)[\s\S])*id="list-choice-search"/);
     assert.match(csvEditor, /id="open-list-csv"[^>]*>Import CSV/);
     assert.match(csvEditor, /<dialog id="list-csv-import"[\s\S]*?Download CSV template/);

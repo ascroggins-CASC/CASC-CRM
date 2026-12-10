@@ -67,11 +67,36 @@
     var source = document.getElementById('list-source');
     var loadChoicesButton = document.getElementById('load-api-choices');
     var loadChoicesLabel = loadChoicesButton && loadChoicesButton.textContent;
-    var reviewMapping = document.getElementById('review-api-mapping');
     var discardList = document.getElementById('discard-imported-list');
     var apiImportStatus = document.getElementById('api-import-status');
-    var saveButtons = [document.getElementById('save-list'), loadChoicesButton].filter(Boolean);
-    var saving = false;
+    var saveListButton = document.getElementById('save-list');
+    var saveButtons = [saveListButton, loadChoicesButton].filter(Boolean);
+    var saving = false, saveDestination = null;
+    var leaveDialog = document.getElementById('validation-list-leave');
+    if (leaveDialog) {
+        var leaveLink;
+        document.querySelectorAll('[data-list-leave]').forEach(function (link) {
+            link.addEventListener('click', function (event) {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) { return; }
+                if (saving) { event.preventDefault(); return; }
+                if (form.dataset.dirty !== 'true') { return; }
+                event.preventDefault();
+                leaveLink = link;
+                leaveDialog.returnValue = 'keep';
+                leaveDialog.showModal();
+            });
+        });
+        leaveDialog.addEventListener('close', function () {
+            if (leaveDialog.returnValue === 'discard') {
+                window.location.assign(leaveLink.href);
+            } else if (leaveDialog.returnValue === 'save' && form.reportValidity()) {
+                saveDestination = leaveLink.href;
+                form.requestSubmit(saveListButton);
+            } else {
+                leaveLink.focus();
+            }
+        });
+    }
     var csvOpen = document.getElementById('open-list-csv');
     var connectionControl = document.getElementById('api-connection');
     function importAvailable() {
@@ -80,7 +105,10 @@
             && !!selected && selected.dataset.sis !== 'banner';
     }
     if (connectionControl) { connectionControl.addEventListener('change', function () { changed(); render(); }); }
-    function changed() { document.getElementById('list-save-state').textContent = 'Unsaved changes'; }
+    function changed() {
+        form.dataset.dirty = 'true';
+        document.getElementById('list-save-state').textContent = 'Unsaved changes';
+    }
     function control(tag, type, value, label, readonly, onInput) {
         var input = document.createElement(tag); if (type) { input.type = type; }
         input.value = value; input.setAttribute('aria-label', label);
@@ -89,7 +117,6 @@
     }
     function render() {
         var api = source.value === 'api'; rows.replaceChildren();
-        if (reviewMapping) { reviewMapping.hidden = !api; }
         if (discardList) { discardList.disabled = saving; }
         if (paged) { source.disabled = true; }
         if (loadChoicesButton) { loadChoicesButton.hidden = !api; loadChoicesButton.disabled = saving || !importAvailable(); }
@@ -313,6 +340,7 @@
                 if (duplicate) { throw new Error('Choice code "' + duplicate.code + '" is already in the list. Remove it from the CSV and try again.'); }
                 if (list.items.length + result.items.length > 500) { throw new Error('A custom validation list supports up to 500 choices.'); }
                 list.items.push(...result.items);
+                changed();
                 render();
                 csvDialog.close();
                 document.getElementById('list-save-state').textContent = result.items.length + (result.items.length === 1 ? ' choice' : ' choices') + ' added from CSV. Review and save the list.';
@@ -330,6 +358,8 @@
     ['list-name', 'list-description', 'api-resource'].forEach(function (id) { document.getElementById(id).addEventListener('input', changed); });
     form.addEventListener('submit', async function (event) {
         event.preventDefault(); if (saving) { return; }
+        var destination = saveDestination;
+        saveDestination = null;
         var loadingChoices = !!event.submitter && event.submitter.id === 'load-api-choices';
         list.name = document.getElementById('list-name').value; list.description = document.getElementById('list-description').value; list.resource = document.getElementById('api-resource').value; list.source = source.value;
         if (list.source === 'api' && form.dataset.apiMappingError) {
@@ -366,7 +396,7 @@
             var result; try { result = await response.json(); } catch (error) { throw new Error('Your session or access changed. Reload before saving.'); }
             if (!response.ok) { throw new Error(result.error || 'The list could not be saved.'); }
             if (loadingChoices && apiImportStatus) { apiImportStatus.textContent = 'Choices imported. Opening the saved list…'; }
-            window.location.assign(result.url);
+            window.location.assign(destination || result.url);
         } catch (error) {
             errorBox.textContent = error.message; errorBox.hidden = false;
             if (loadingChoices && apiImportStatus) { apiImportStatus.textContent = error.message; }

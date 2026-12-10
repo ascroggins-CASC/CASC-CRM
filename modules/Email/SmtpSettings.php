@@ -23,7 +23,9 @@ final class SmtpSettings
         (new PrivateSettingsFile('smtp-settings'))->save($input['revision'] ?? null, static function (array $saved) use ($input): array {
             $settings = [];
             foreach (['host' => 253, 'username' => 254, 'from_email' => 254, 'from_name' => 100, 'portal_url' => 1000] as $key => $limit) {
-                $value = is_string($input[$key] ?? null) ? trim($input[$key]) : '';
+                $submitted = $key === 'portal_url' && !array_key_exists($key, $input)
+                    ? ($saved[$key] ?? '') : ($input[$key] ?? '');
+                $value = is_string($submitted) ? trim($submitted) : '';
                 if (strlen($value) > $limit || preg_match('/\A[^\p{Cc}]*\z/u', $value) !== 1) {
                     throw new RuntimeException('Check the length and format of the mail settings.', 422);
                 }

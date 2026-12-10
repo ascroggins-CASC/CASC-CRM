@@ -25,8 +25,18 @@ function setup(source, id, usedCodes = [], runtime = {}) {
     csvDialog.showModal=()=>{csvDialog.open=true;};
     csvDialog.close=()=>{csvDialog.open=false;};
     const events = {};
-    vm.runInNewContext(code, {setTimeout,clearTimeout,document: {getElementById: id => elements[id], createElement: () => node()}, window: {addEventListener: (type, listener) => { events[type] = listener; },location:{assign:url=>{events.location=url;}}}, fetch:runtime.fetch, FormData: class { constructor(){this.values={};}set(key,value){this.values[key]=value;} }});
-    return {elements, events, select(value) { elements['list-source'].value = value; elements['list-source'].listeners.change(); }, label() { return elements['validation-list-items'].children[0].children[1].children[0]; }};
+    const leaveLink = Object.assign(node(), {href:'./?page=validation-lists'});
+    if (runtime.leave) {
+        const dialog = elements['validation-list-leave'] = node();
+        dialog.showModal = () => { dialog.open = true; };
+        const form = elements['validation-list-form'];
+        form.reportValidity = () => true;
+        form.requestSubmit = submitter => {
+            events.save = form.listeners.submit({submitter, preventDefault(){}});
+        };
+    }
+    vm.runInNewContext(code, {setTimeout,clearTimeout,document: {getElementById: id => elements[id], createElement: () => node(), querySelectorAll: () => [leaveLink]}, window: {addEventListener: (type, listener) => { events[type] = listener; },location:{assign:url=>{events.location=url;}}}, fetch:runtime.fetch, FormData: class { constructor(){this.values={};}set(key,value){this.values[key]=value;} }});
+    return {elements, events, leaveLink, select(value) { elements['list-source'].value = value; elements['list-source'].listeners.change(); }, label() { return elements['validation-list-items'].children[0].children[1].children[0]; }};
 }
 const alphabetical = setup('local', 'custom', [], {items:[{code:'Z',label:'Zulu',description:'Zulu help',active:true},{code:'A',label:'Alpha',description:'Alpha help',active:true}]});
 assert.equal(alphabetical.label().value,'Alpha');
@@ -223,4 +233,43 @@ console.log('Choice removal controls passed: saved unused codes removable, used/
     assert.equal(posted.itemEdits.length,2);assert.equal(posted.itemEdits.find(e=>e.code==='TWO').active,false);
     assert.match(d['list-error'].textContent,/Synthetic save error/);
     console.log('Paged editing passed: retained edits across pages, bounded patch payload, source protection and failed-save recovery.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+(async () => {
+    let saves = 0;
+    const editor = setup('local', 'custom', [], {leave:true, fetch:async () => {
+        saves++;
+        return {ok:true,json:async()=>({url:'./?page=validation-list-edit&saved=1'})};
+    }});
+    const {elements, events, leaveLink} = editor;
+    const dialog = elements['validation-list-leave'];
+    const clickCancel = () => {
+        let prevented = false;
+        leaveLink.listeners.click({preventDefault(){prevented = true;}});
+        return prevented;
+    };
+    const close = choice => {
+        dialog.open = false;
+        dialog.returnValue = choice;
+        dialog.listeners.close();
+    };
+    assert.equal(clickCancel(), false, 'Clean Cancel should leave directly');
+    elements['list-name'].value = 'Edited name';
+    elements['list-name'].listeners.input();
+    assert.equal(clickCancel(), true);
+    assert.equal(dialog.open, true);
+    close('keep');
+    assert.equal(events.location, undefined);
+    assert.equal(elements['list-name'].value, 'Edited name');
+    assert.equal(clickCancel(), true);
+    close('discard');
+    assert.equal(events.location, leaveLink.href);
+    assert.equal(saves, 0);
+    delete events.location;
+    assert.equal(clickCancel(), true);
+    close('save');
+    await events.save;
+    assert.equal(saves, 1);
+    assert.equal(events.location, leaveLink.href);
+    console.log('Cancel checks passed: clean exit, keep editing, discard, and save before leaving.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

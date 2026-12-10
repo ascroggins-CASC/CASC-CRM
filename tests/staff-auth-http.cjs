@@ -137,27 +137,35 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
         const users = await admin.request('/?page=users');
         assert.doesNotMatch(users.body, /LAN workspace|Local CRM|Staff accounts and password hashes/);
         const portalRoute = '/?page=signin&tab=applicant';
+        const emailRoute = '/?page=email';
         const editor = await admin.request(portalRoute);
-        assert.match(editor.body, /id="applicant-portal-url"/);
+        assert.doesNotMatch(editor.body, /name="portal_url"/);
         assert.match(editor.body, /static\/css\/crm\.css\?v=\d+/);
-        assert.match(editor.body, /Save URL enables Open portal/);
-        assert.match(editor.body, /disabled[^>]*>Open portal<\/button>/);
-        const portalForm = editor.body.match(/<form[^>]*class="applicant-portal-address"[\s\S]*?<\/form>/)[0];
+        assert.match(editor.body, /href="[^"]*page=email#smtp-portal"[^>]*>Set portal URL<\/a>/);
+        const portalForm = (await admin.request(emailRoute)).body.match(/<form[^>]*action="[^"]*page=email#smtp-portal"[\s\S]*?<\/form>/)[0];
         const url = 'https://apply.example.test/applicant.php';
         const address = {action:'save-applicant-portal-url', csrf:field(portalForm,'csrf'), revision:field(portalForm,'revision'), portal_url:url};
-        assert.equal((await admin.request(portalRoute,{...address,csrf:'invalid'})).status,403);
-        const invalidUrl = await admin.request(portalRoute,{...address,portal_url:'http://apply.example.test/applicant.php'});
-        assert.equal(invalidUrl.status,422);
-        assert.match(invalidUrl.body,/Enter the HTTPS applicant portal address/);
-        assert.match(invalidUrl.body, /id="applicant-portal-url"[^>]*value="http:\/\/apply\.example\.test\/applicant\.php"[^>]*aria-invalid="true"/);
-        assert.match(invalidUrl.body, /disabled[^>]*>Open portal<\/button>/);
-        assert.equal((await admin.request(portalRoute,address)).status,303);
+        assert.equal((await admin.request(emailRoute,{...address,csrf:'invalid'})).status,403);
+        const invalid = await admin.request(emailRoute,{...address,portal_url:'http://apply.example.test/applicant.php'});
+        assert.equal(invalid.status,422);
+        assert.match(invalid.body,/id="smtp-portal-error"[^>]*>Enter the HTTPS applicant portal address/);
+        assert.match(invalid.body,/id="smtp-portal"[^>]*value="http:\/\/apply\.example\.test\/applicant\.php"[^>]*aria-invalid="true"/);
+        const saved = await admin.request(emailRoute,address);
+        assert.equal(saved.status,303);
+        assert.match(saved.location,/page=email#smtp-portal$/);
         const updatedPortal = await admin.request(portalRoute+'&screen=register');
-        assert.match(updatedPortal.body, /href="https:\/\/apply\.example\.test\/applicant\.php"[^>]*>Open portal<\/a>/);
-        assert.match(updatedPortal.body, /Applicant portal URL saved/);
-        assert.equal((await admin.request(portalRoute,address)).status,409);
-        const mail = await admin.request('/?page=email');
-        assert.match(mail.body, /name="portal_url"[^>]*value="https:\/\/apply\.example\.test\/applicant\.php"/);
+        assert.match(updatedPortal.body,/href="https:\/\/apply\.example\.test\/applicant\.php"[^>]*>Open portal<\/a>/);
+        assert.doesNotMatch(updatedPortal.body,/name="portal_url"/);
+        const mail = await admin.request(emailRoute);
+        assert.match(mail.body,/Applicant portal URL saved/);
+        assert.match(mail.body,/name="portal_url"[^>]*value="https:\/\/apply\.example\.test\/applicant\.php"/);
+        assert.equal((await admin.request(emailRoute,address)).status,409);
+        const smtp = {action:'save-smtp',csrf:field(mail.body,'csrf'),revision:field(mail.body,'revision'),
+            host:'smtp.example.test',port:'587',security:'starttls',from_email:'sender@example.test',from_name:'Example'};
+        assert.equal((await admin.request(emailRoute,smtp)).status,303);
+        assert.match((await admin.request(portalRoute)).body,/href="https:\/\/apply\.example\.test\/applicant\.php"[^>]*>Open portal<\/a>/);
+        const verificationUrl = execFileSync(php,['-r',"require 'modules/Signin/ApplicantEmailVerification.php'; echo App\\Modules\\Signin\\ApplicantEmailVerification::configuration()['portal_url'];"],{cwd:root,env,encoding:'utf8'});
+        assert.equal(verificationUrl,url);
     }
     assert.equal((await admin.request('/?page=work',{action:'demo-role',role:'admissions',csrf:await admin.csrf()})).status,303);
     for(const route of ['users','api-config','email','theme','signin','migrations'])assert.equal((await admin.request('/?page='+route)).status,200,'Admin lost global page while viewing department: '+route);
@@ -215,7 +223,7 @@ function field(body,name){const match=body.match(new RegExp('name="'+name+'" val
         if(httpsStaff && role==='admissions_admin'){
             assert.equal((await member.request('/?page=api-config&connection=new',{action:'save-api',csrf:await member.csrf(),config_revision:'new'})).status,403);
             assert.equal((await member.request('/?page=validation-list-edit',{action:'load-list-choices',csrf:await member.csrf(),revision:'0',list:'{}'})).status,403);
-            assert.equal((await member.request('/?page=signin&tab=applicant',{action:'save-applicant-portal-url',csrf:await member.csrf(),revision:'new',portal_url:'https://apply.example.test/applicant.php'})).status,403);
+            assert.equal((await member.request('/?page=email',{action:'save-applicant-portal-url',csrf:await member.csrf(),revision:'new',portal_url:'https://apply.example.test/applicant.php'})).status,403);
         }
         const csrf=await member.csrf();
         assert.equal((await member.request('/?page=work',{action:'demo-role',role:'admin',csrf})).status,403);

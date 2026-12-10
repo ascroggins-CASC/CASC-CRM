@@ -135,6 +135,7 @@
     function mappingChanged() {
         var message = document.getElementById('api-import-status');
         if (message) { message.textContent = ''; }
+        form.dataset.dirty = 'true';
         document.getElementById('list-save-state').textContent = 'Unsaved changes';
     }
 

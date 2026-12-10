@@ -66,7 +66,7 @@ For a second hostname on this same block, add it to `server_name`, point its DNS
 
 The HTTPS routes open staff or applicant mode through PHP-FPM. Remove any old `CRM_STAFF_SITE` and `CRM_APPLICANT_SITE` FastCGI parameters, then test and reload Nginx. Remove `env[CRM_STAFF_FPM]` and `env[CRM_APPLICANT_FPM]` from the shared pool if present, then reload PHP-FPM.
 
-Choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Save the full HTTPS address ending in `/applicant.php` under **CRM Configuration → Applicant sign-in → Applicant portal URL**. **Open portal** and verification emails use that address.
+Choose [email verification](DEVELOPMENT.md#email-and-password-registration) or [Google sign-in](DEVELOPMENT.md#applicant-registration-and-google-sign-in) in the CRM. Save the full HTTPS address ending in `/applicant.php` under **CRM Configuration → Email → Applicant portal URL**. **Open portal** and verification emails use that address.
 
 The current pilot supports named staff logins, shared configuration, event plans, and optional verified applicant accounts. Admissions and scholarship submissions, public recruitment intake, and password recovery are outside the pilot.
 

@@ -1,6 +1,6 @@
 <?php $list = $id !== '' ? \App\Modules\ValidationLists\DemoValidationLists::get($id) : ['id' => '', 'name' => '', 'description' => '', 'source' => 'local', 'resource' => '', 'revision' => 0, 'items' => []]; ?>
 <?php if(!empty($list['disabled'])): ?><p class="notice">This list is disabled for new selections. Existing forms and saved submissions keep working. Enable it from Validation lists to use it on new questions.</p><?php endif; ?>
-<a class="back-link" href="<?= e(page_url('validation-lists')) ?>">&larr; Validation lists</a>
+<a class="back-link" data-list-leave href="<?= e(page_url('validation-lists')) ?>">&larr; Validation lists</a>
 <?php
 $importedApiList = $list['source'] === 'api' && isset($list['syncedAt']);
 $discardableImport = $importedApiList && \App\Modules\ValidationLists\DemoValidationLists::deletionBlocker($id) === null;
@@ -12,8 +12,11 @@ $savedApiResource = $list['source'] === 'api' ? \App\Modules\ValidationLists\Eth
 <div class="validation-list-editor-heading">
     <h1><?= $id !== '' ? e($list['name']) : 'Create a validation list.' ?></h1>
     <div class="list-editor-save-actions">
-        <span class="muted small" id="list-save-state" role="status">Saved · Version <?= $list['revision'] ?></span>
-        <button type="submit" form="validation-list-form" class="btn btn-primary" id="save-list"><?= icon('save') ?> Save list</button>
+        <span class="muted small" id="list-save-state" role="status"><?= $id === '' ? 'Not saved' : 'Saved · Version ' . $list['revision'] ?></span>
+        <div class="list-editor-buttons">
+            <a class="btn" data-list-leave href="<?= e(page_url('validation-lists')) ?>">Cancel</a>
+            <button type="submit" form="validation-list-form" class="btn btn-primary" id="save-list"><?= icon('save') ?> Save list</button>
+        </div>
     </div>
 </div>
 <p class="muted intro validation-list-editor-intro">Give each choice a clear label and a helpful explanation.</p>
@@ -55,13 +58,8 @@ $savedApiResource = $list['source'] === 'api' ? \App\Modules\ValidationLists\Eth
     </div>
 </section>
 <section class="card list-values-card" id="validation-list-choices"><div class="card-head"><div><h2>Choices</h2><p class="muted small">Codes stay stable. Labels and descriptions explain what people see.</p></div><div class="list-choice-actions"><span class="muted small" id="list-choice-count" hidden></span>
-<?php if ($importedApiList): ?>
-    <a href="#api-preview-panel" class="btn" id="review-api-mapping">Review API mapping</a>
-<?php endif; ?>
 <?php if ($discardableImport): ?>
     <button type="button" class="btn" id="discard-imported-list" data-delete-list="<?= e($id) ?>" data-discard-list data-list-name="<?= e($list['name']) ?>" data-revision="<?= $list['revision'] ?>" aria-haspopup="dialog">Discard list</button>
-<?php elseif ($id === ''): ?>
-    <a class="btn" href="<?= e(page_url('validation-lists')) ?>">Cancel</a>
 <?php endif; ?>
 <button type="button" class="btn" id="open-list-csv" aria-haspopup="dialog"<?= $list['source'] === 'api' ? ' hidden' : '' ?>>Import CSV</button><button type="button" class="btn" id="add-list-choice" <?= $list['source'] === 'api' ? 'hidden' : '' ?>><?= icon('plus') ?> Add choice</button></div></div>
 <div class="list-choice-pager" id="list-choice-pager" hidden>
@@ -78,6 +76,15 @@ $savedApiResource = $list['source'] === 'api' ? \App\Modules\ValidationLists\Eth
 <div class="notice api-managed-note" id="api-readonly-note" <?= $list['source'] === 'local' ? 'hidden' : '' ?>>Codes and labels come from your API mapping above. Edit the descriptions and visibility here, then use Save list to keep those changes.</div><div class="table-wrap"><table class="table list-values-table"><thead><tr><th scope="col">Code</th><th scope="col">Display label</th><th scope="col">Description / help</th><th scope="col">Visible on forms</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody id="validation-list-items"></tbody></table></div><p class="filter-empty" id="no-list-choices">No choices yet. Add a custom choice or connect an API later.</p></section>
 <div class="list-editor-footer"><p class="muted small">Remove unused Custom choices. Codes selected in a saved application or inquiry must be deactivated instead. A linked list needs at least one active choice. Unimported API sample codes are placeholders. Imported visibility is separate from Colleague status.</p></div>
 </form>
+<dialog id="validation-list-leave" class="editor-leave-dialog" aria-labelledby="leave-list-title" aria-describedby="leave-list-description">
+    <h2 id="leave-list-title">Leave without saving?</h2>
+    <p id="leave-list-description">Save your changes before leaving, or leave without saving them.</p>
+    <form method="dialog" class="editor-leave-actions">
+        <button type="submit" class="btn" value="keep" autofocus>Keep editing</button>
+        <button type="submit" class="btn" value="discard">Leave without saving</button>
+        <button type="submit" class="btn btn-primary" value="save">Save and leave</button>
+    </form>
+</dialog>
 <?php if ($discardableImport) { require __DIR__ . '/delete-dialog.php'; } ?>
 <dialog id="list-csv-import" class="list-history-dialog list-csv-dialog" aria-labelledby="list-csv-title">
     <h2 id="list-csv-title">Import CSV choices</h2>
