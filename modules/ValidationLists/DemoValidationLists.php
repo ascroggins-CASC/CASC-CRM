@@ -484,6 +484,10 @@ final class DemoValidationLists
         if ($existing === null && count(self::all()) >= 100) { throw new ApplicationValidation(['This demo supports up to 100 lists.']); }
         $id = $existing['id'] ?? 'list_' . bin2hex(random_bytes(6));
         $saved = ['id' => $id, 'name' => trim($input['name']), 'description' => trim($input['description']), 'source' => $input['source'], 'resource' => trim($input['resource']), 'items' => $items, 'revision' => $revision + 1];
+        if (($existing['kind'] ?? '') === 'academic_terms') { $saved['kind'] = 'academic_terms'; }
+        if ($saved['source'] === 'api' && ($saved['kind'] ?? '') === 'academic_terms' && $saved['resource'] !== 'academic-periods') {
+            throw new ApplicationValidation(['Choose Academic periods as the API resource for this Terms list.']);
+        }
         if(isset($existing['disabled']))$saved['disabled']=$existing['disabled'];
         if ($existing === null) {
             $saved['createdAt'] = gmdate('Y-m-d\TH:i:s\Z');
@@ -492,7 +496,7 @@ final class DemoValidationLists
             foreach (['createdAt','createdBy'] as $key) { if (array_key_exists($key, $existing)) { $saved[$key] = $existing[$key]; } }
         }
         if ($saved['source'] === 'api' && isset($input['mapping'])) {
-            $saved['mapping'] = ReferenceMapping::normalize($input['mapping']);
+            $saved['mapping'] = ReferenceMapping::normalize($input['mapping'], $saved['resource']);
             if (!preg_match('/^[a-z][a-z0-9-]{0,119}$/D', $saved['resource'])) { throw new ApplicationValidation(['Choose an API resource for this mapping.']); }
             if (isset($existing['syncedAt']) && ($saved['resource'] !== $existing['resource'] || $saved['mapping']['code'] !== ($existing['mapping']['code'] ?? '/code'))) {
                 throw new ApplicationValidation(['An imported list must keep its resource and code mapping. Create another list to use different codes.']);

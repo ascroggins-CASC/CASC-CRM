@@ -15,6 +15,15 @@ $before = Apps::record('APP-1001');
 Lists::import('terms', 1, $snapshot);
 $list = Lists::get('terms');
 $expect(array_column(Lists::active($list), 'code') === ['NOW', 'FUTURE'], 'Term dates/category filtering failed');
+$registration = array_replace(\App\Modules\ValidationLists\ReferenceMapping::defaults(), ['active' => '/registration', 'activeValue' => null]);
+$registrationRecords = $records;
+$registrationRecords[0]['registration'] = null;
+$registrationRecords[1]['registration'] = 'closed';
+$registrationRecords[] = $period('EMPTY', '2098-01-01', '2099-01-01', 'term', 6) + ['registration' => ''];
+$registrationRecords[] = $period('OMITTED', '2098-01-01', '2099-01-01', 'term', 7);
+$filtered = Reference::items('academic-periods', $registrationRecords, $registration);
+$expect(array_column(array_filter($filtered, static fn ($item) => $item['eligible']), 'code') === ['NOW', 'EMPTY', 'OMITTED'],
+    'Blank registration values did not respect the existing term date and category rules');
 $expect(Apps::record('APP-1001') === $before, 'Import changed a historical snapshot');
 $list['items'][0]['active'] = false;
 $saved = Lists::save('terms', $list, 2);
@@ -49,4 +58,20 @@ $expect($fetches === 1, 'Stale request fetched data');
 $beforeFailure = Lists::get($new['id']);
 try { Lists::refresh($new['id'], 2, static function () { throw new RuntimeException('Synthetic offline failure'); }); } catch (RuntimeException) {}
 $expect(Lists::get($new['id']) === $beforeFailure, 'Failed fetch changed the saved list');
+$range = $registration + ['termStartFrom' => '2098-01-01', 'termStartThrough' => '2098-01-01'];
+$rangeInput = array_replace($list, ['resource' => 'academic-periods', 'mapping' => $range]);
+$filteredTerms = $snapshot;
+$filteredTerms['resources']['academic-periods'][1]['registration'] = null;
+$savedRange = Lists::saveAndRefresh('terms', $rangeInput, 4, static fn () => $filteredTerms);
+$expect($savedRange['mapping'] === $range && array_column(Lists::active($savedRange), 'code') === ['FUTURE'],
+    'Term bounds were not saved or applied inclusively');
+$expect(in_array('NOW', array_column($savedRange['items'], 'code'), true), 'Narrowing the range discarded a previously imported term');
+$expect((array_column(Apps::schema()['fields'], null, 'id')['term']['listId'] ?? null) === 'terms'
+    && Apps::record('APP-1001') === $before, 'Term date filter changed a form link or historical snapshot');
+foreach ([['termStartFrom' => '2098-02-30'], ['termStartFrom' => '2098-01-02']] as $invalid) {
+    $rejected = false;
+    try { Reference::items('academic-periods', $records, array_replace($range, $invalid)); }
+    catch (\App\Modules\Applications\ApplicationValidation) { $rejected = true; }
+    $expect($rejected, 'An invalid or reversed date range was accepted');
+}
 echo "Ethos reference checks passed: filtering, GUIDs, visibility, refresh defaults, history, stale versions, ownership, last-active guard.\n";

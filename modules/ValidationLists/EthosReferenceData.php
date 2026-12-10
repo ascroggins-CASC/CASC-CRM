@@ -39,7 +39,7 @@ final class EthosReferenceData
         if ((!in_array($resource, self::RESOURCES, true) && $mapping === null) || !array_is_list($records) || count($records) > $limit) {
             throw new \RuntimeException('Invalid reference resource.');
         }
-        $mapping = ReferenceMapping::normalize($mapping ?? ReferenceMapping::defaults());
+        $mapping = ReferenceMapping::normalize($mapping ?? ReferenceMapping::defaults(), $resource);
         $items = []; $ids = []; $codes = [];
         foreach ($records as $record) {
             if (!is_array($record)) { throw new \RuntimeException('The resource contains a row that cannot be mapped.'); }
@@ -57,7 +57,9 @@ final class EthosReferenceData
                 $item['endOn'] = self::date($record['endOn'] ?? null);
                 $item['category'] = $record['category']['type'] ?? '';
                 if ($item['endOn'] < $item['startOn']) { throw new \RuntimeException('A term has inconsistent dates. Nothing was imported.'); }
-                $item['eligible'] = in_array($item['category'], ['term', 'subterm'], true) && $item['endOn'] >= gmdate('Y-m-d');
+                $item['eligible'] = in_array($item['category'], ['term', 'subterm'], true) && $item['endOn'] >= gmdate('Y-m-d')
+                    && (!isset($mapping['termStartFrom']) || $item['startOn'] >= $mapping['termStartFrom'])
+                    && (!isset($mapping['termStartThrough']) || $item['startOn'] <= $mapping['termStartThrough']);
             } elseif ($resource === 'academic-programs') {
                 if (!in_array($record['status'] ?? null, ['active', 'inactive'], true)) { throw new \RuntimeException('A program has no recognized status. Nothing was imported.'); }
                 $item['sourceStatus'] = $record['status'];
@@ -67,7 +69,7 @@ final class EthosReferenceData
                 $item['sourceType'] = $record['type'];
                 $item['eligible'] = ($record['homeInstitution'] ?? '') !== 'home';
             }
-            if ($mapping['active'] !== '') { $item['eligible'] = $item['eligible'] && ReferenceMapping::value($record, $mapping['active']) === $mapping['activeValue']; }
+            if ($mapping['active'] !== '') { $item['eligible'] = $item['eligible'] && ReferenceMapping::matchesAvailability($record, $mapping['active'], $mapping['activeValue']); }
             $items[] = $item;
         }
         return $items;

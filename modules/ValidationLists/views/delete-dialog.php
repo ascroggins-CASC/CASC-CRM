@@ -7,5 +7,9 @@
 <input type="hidden" name="action" value="delete-list">
 <input type="hidden" name="list_id"><input type="hidden" name="revision">
 <p id="list-delete-error" role="alert" hidden></p>
-<div class="user-row-actions"><button type="button" class="btn" id="cancel-list-delete" autofocus>Cancel</button><button type="submit" class="btn btn-primary">Delete list</button></div>
+<div class="user-row-actions">
+    <button type="button" class="btn" id="cancel-list-delete" autofocus>Cancel</button>
+    <button type="button" class="btn btn-primary" id="reload-list-delete" hidden>Reload list</button>
+    <button type="submit" class="btn btn-primary">Delete list</button>
+</div>
 </form></dialog>

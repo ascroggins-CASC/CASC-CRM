@@ -46,6 +46,10 @@ final class FormFieldGroups
             $lists[$id] = ['id' => $id, 'name' => $name, 'description' => '', 'source' => 'local',
                 'resource' => '', 'revision' => 1, 'items' => []];
         }
+        $lists['delivered_terms'] = [
+            'id' => 'delivered_terms', 'name' => 'Terms', 'description' => '', 'source' => 'local',
+            'resource' => '', 'revision' => 1, 'items' => [], 'kind' => 'academic_terms',
+        ];
         return $lists;
     }
 

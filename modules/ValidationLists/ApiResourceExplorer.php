@@ -58,7 +58,7 @@ final class ApiResourceExplorer
     /** Read an already loaded sample without discovery or transport. Saved choice codes live in the list store. */
     public static function cachedPreview(string $resource, string $connection): ?array
     {
-        $key = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v2|' . $resource . '|');
+        $key = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v3|' . $resource . '|');
         $cached = $_SESSION['api_resource_previews'][$key] ?? null;
         return ($cached['expires'] ?? 0) > time() && isset($cached['result']['fields'], $cached['result']['fieldValues']) ? $cached['result'] : null;
     }
@@ -73,7 +73,7 @@ final class ApiResourceExplorer
         $selected = null;
         foreach (array_merge($catalogEntries, self::configuredResources($connection)) as $entry) { if ($entry['name'] === $resource) { $selected = $entry; break; } }
         if ($selected === null || ($version !== '' && !in_array($version, $selected['versions'], true))) { throw new ApplicationValidation(['Choose a resource and version from the available list.']); }
-        $cacheKey = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v2|' . $resource . '|' . $version);
+        $cacheKey = hash('sha256', ApiConnections::revision($connection) . '|' . $connection . '|reverse-preview-v3|' . $resource . '|' . $version);
         $cached = $_SESSION['api_resource_previews'][$cacheKey] ?? null;
         if (!$refresh && ($cached['expires'] ?? 0) > time() && isset($cached['result']['fields'], $cached['result']['fieldValues'])) { return $cached['result']; }
         $response = ApiConnections::run('preview', $resource, $connection);

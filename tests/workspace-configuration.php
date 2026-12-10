@@ -24,7 +24,13 @@ try {
     $starterLists = $groups::starterLists();
     $starterIds = array_keys($groups::definitions());
     $expect(Apps::forms() === [] && Forms::forms() === [], 'Clean workspace loaded sample forms');
-    $expect(Lists::all() === $starterLists && count($starterLists) === 3, 'Clean workspace did not start with three empty editable lists');
+    $expect(Lists::all() === $starterLists && count($starterLists) === 4, 'Clean workspace did not start with four empty editable lists');
+    $terms = $starterLists['delivered_terms'];
+    $expect($terms['name'] === 'Terms' && $terms['items'] === [] && $terms['source'] === 'local' && $terms['kind'] === 'academic_terms',
+        'Clean workspace did not deliver an empty Academic terms list');
+    $terms['name'] = 'Application terms';
+    $terms['items'] = [['code' => 'SAMPLE', 'label' => 'Sample term', 'description' => '', 'active' => true]];
+    $expect(Lists::save('delivered_terms', $terms, 1)['kind'] === 'academic_terms', 'Renaming or adding custom choices lost the Academic terms type');
     $expect(array_keys($library::listing()) === $starterIds && count($starterIds) === 6, 'Clean workspace omitted delivered groups');
     $country = static fn () => array_column($library::schema('permanent-address')['fields'], null, 'id')['country'];
     $expect($country()['type'] === 'text' && !isset($country()['listId']), 'An empty list took over the country field');

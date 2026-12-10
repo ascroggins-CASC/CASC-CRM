@@ -6,6 +6,8 @@
         var deleteForm = document.getElementById('delete-validation-list');
         var deleteUrl = deleteForm.getAttribute('action');
         var deleteError = document.getElementById('list-delete-error');
+        var reloadButton = document.getElementById('reload-list-delete');
+        var submit = deleteForm.querySelector('[type="submit"]');
         var deleteOpener, deleting = false;
         document.querySelectorAll('[data-delete-list]').forEach(function (button) {
             button.addEventListener('click', function () {
@@ -16,7 +18,9 @@
                 var discard = button.hasAttribute('data-discard-list');
                 document.getElementById('list-delete-title').textContent = discard ? 'Discard imported list?' : 'Delete validation list?';
                 document.getElementById('list-delete-description').textContent = (discard ? 'Discard “' : 'Delete “') + button.dataset.listName + '”?';
-                deleteForm.querySelector('[type="submit"]').textContent = discard ? 'Discard list' : 'Delete list';
+                submit.textContent = discard ? 'Discard list' : 'Delete list';
+                submit.hidden = false;
+                reloadButton.hidden = true;
                 document.getElementById('list-delete-impact').textContent = button.hasAttribute('data-delete-example')
                     ? 'This removes the example from Validation lists. Its choices stay on the starter form.'
                     : 'This permanently removes the unused list and its choices.';
@@ -25,16 +29,26 @@
             });
         });
         document.getElementById('cancel-list-delete').addEventListener('click', function () { if (!deleting) { deleteDialog.close(); } });
+        reloadButton.addEventListener('click', function () { window.location.reload(); });
         deleteDialog.addEventListener('cancel', function (event) { if (deleting) { event.preventDefault(); } });
         deleteDialog.addEventListener('close', function () { if (deleteOpener) { deleteOpener.focus(); } });
         deleteForm.addEventListener('submit', async function (event) {
             event.preventDefault();
-            if (deleting) { return; }
+            if (deleting || !reloadButton.hidden) { return; }
             deleting = true; deleteError.hidden = true;
-            var submit = deleteForm.querySelector('[type="submit"]');
             submit.disabled = true;
             try {
                 var response = await fetch(deleteUrl, {method:'POST', body:new FormData(deleteForm), credentials:'same-origin', headers:{Accept:'application/json'}});
+                if (response.status === 409) {
+                    var editor = document.getElementById('validation-list-form');
+                    deleteError.textContent = 'This list changed. Reload to review the latest version before trying again.'
+                        + (editor?.dataset.dirty === 'true' ? ' Reloading clears your unsaved changes.' : '');
+                    deleteError.hidden = false;
+                    submit.hidden = true;
+                    reloadButton.hidden = false;
+                    reloadButton.focus();
+                    return;
+                }
                 var result;
                 try { result = await response.json(); }
                 catch (error) { throw new Error('The server did not confirm deletion. Reload Validation lists to check whether the list is still there.'); }

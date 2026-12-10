@@ -81,6 +81,11 @@ function termRow(body){const match=body.match(/<tr data-record[^>]*data-sort-nam
     const examples = await request('?page=validation-lists');
     assert.match(examples.body, /data-delete-list="academic_programs" data-delete-example/);
     const beforeRemoval = json((await request('?page=application-form')).body, 'application-schema');
+    assert.match(examples.body, /id="reload-list-delete" hidden>Reload list<\/button>/);
+    const obsolete = await request('?page=validation-lists', {action:'delete-list', csrf:await token(), list_id:'academic_programs', revision:'0'});
+    assert.equal(obsolete.status, 409);
+    assert.match(JSON.parse(obsolete.body).error, /This list changed/);
+    assert.match((await request('?page=validation-lists')).body, /data-delete-list="academic_programs"/);
     const deleted = await request('?page=validation-lists', {action:'delete-list', csrf:await token(), list_id:'academic_programs', revision:'1'});
     assert.equal(deleted.status, 200, deleted.body);
     assert.equal(JSON.parse(deleted.body).deleted, true);

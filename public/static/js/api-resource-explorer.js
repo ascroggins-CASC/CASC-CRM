@@ -90,23 +90,45 @@
     var mappingPanel = document.getElementById('api-field-mapping');
     var mappingKeys = ['code', 'label', 'description', 'active'];
     var availabilityValue = document.getElementById('map-active-value');
+    var termDateSettings = document.getElementById('term-date-settings');
+    var termDateSetup = document.getElementById('term-date-setup');
+    var termDateBounds = document.getElementById('term-date-bounds');
+    var termStartFrom = document.getElementById('term-start-from');
+    var termStartThrough = document.getElementById('term-start-through');
     var fields = [], fieldValues = {}, fieldsLoaded = false;
     var columnMappings = [];
     var roles = {code:'Choice code', label:'Display label', description:'Help text', active:'Availability field'};
     var pendingMapping = Object.assign({}, saved.mapping || ((resource.value === 'academic-periods' || resource.value === 'academic-programs') ? {code:'/code',label:'/title',description:'',active:'',activeValue:''} : {}));
+    function isTermImport() {
+        return source.value === 'api' && resource.value === 'academic-periods';
+    }
+
     function renderMappings() {
         var api = source.value === 'api';
         mappingPanel.hidden = !api;
+        var termImport = isTermImport();
+        termDateSettings.hidden = !termImport && saved.kind !== 'academic_terms';
+        termDateSetup.hidden = termImport;
+        termDateBounds.hidden = !termImport;
+        termStartFrom.disabled = !termImport;
+        termStartThrough.disabled = !termImport;
+        termStartFrom.value = termImport ? pendingMapping.termStartFrom || '' : '';
+        termStartThrough.value = termImport ? pendingMapping.termStartThrough || '' : '';
         var field = pendingMapping.active;
         var availability = document.getElementById('api-availability-value');
         if (availability) { availability.hidden = !field; }
-        var previous = pendingMapping.activeValue || '';
+        var previous = pendingMapping.activeValue;
+        var hasSelection = !!field && previous !== undefined && previous !== '';
         var values = fieldValues[field] || [];
         availabilityValue.replaceChildren();
         option(availabilityValue, '', 'Choose a value');
-        values.forEach(function (value) { option(availabilityValue, value, value); });
-        if (field && previous && !values.includes(previous)) { option(availabilityValue, previous, previous + ' (saved value)'); }
-        availabilityValue.value = field ? previous : '';
+        values.forEach(function (value) {
+            option(availabilityValue, JSON.stringify(value), value === null ? 'Blank (null or empty)' : value);
+        });
+        if (hasSelection && !values.includes(previous)) {
+            option(availabilityValue, JSON.stringify(previous), (previous === null ? 'Blank (null or empty)' : previous) + ' (saved value)');
+        }
+        availabilityValue.value = hasSelection ? JSON.stringify(previous) : '';
         availabilityValue.disabled = !api || !field || !fieldsLoaded;
         availabilityValue.required = api && !!field;
         collectMapping();
@@ -120,8 +142,16 @@
         }
         var mapping = {};
         mappingKeys.forEach(function (key) { mapping[key] = pendingMapping[key] || ''; });
-        mapping.activeValue = mapping.active ? (pendingMapping.activeValue || '') : '';
-        if (mapping.code && mapping.label && (!mapping.active || mapping.activeValue)) {
+        mapping.activeValue = mapping.active && pendingMapping.activeValue !== undefined ? pendingMapping.activeValue : '';
+        if (isTermImport()) {
+            if (pendingMapping.termStartFrom) { mapping.termStartFrom = pendingMapping.termStartFrom; }
+            if (pendingMapping.termStartThrough) { mapping.termStartThrough = pendingMapping.termStartThrough; }
+        }
+        var invalidRange = mapping.termStartFrom && mapping.termStartThrough && mapping.termStartFrom > mapping.termStartThrough;
+        if (invalidRange) {
+            delete form.dataset.apiMapping;
+            form.dataset.apiMappingError = 'The latest term start date must be on or after the earliest start date.';
+        } else if (mapping.code && mapping.label && (!mapping.active || mapping.activeValue !== '')) {
             form.dataset.apiMapping = JSON.stringify(mapping);
             delete form.dataset.apiMappingError;
         } else {
@@ -140,9 +170,18 @@
     }
 
     availabilityValue.addEventListener('change', function () {
-        pendingMapping.activeValue = availabilityValue.value;
+        pendingMapping.activeValue = availabilityValue.value === '' ? '' : JSON.parse(availabilityValue.value);
         collectMapping();
         mappingChanged();
+    });
+
+    [termStartFrom, termStartThrough].forEach(function (input) {
+        input.addEventListener('input', function () {
+            pendingMapping.termStartFrom = termStartFrom.value;
+            pendingMapping.termStartThrough = termStartThrough.value;
+            collectMapping();
+            mappingChanged();
+        });
     });
 
     function pathFor(column) { return '/' + String(column).replace(/~/g, '~0').replace(/\//g, '~1'); }

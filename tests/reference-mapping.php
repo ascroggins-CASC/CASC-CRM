@@ -36,7 +36,13 @@ $expect(Lists::get($list['id']) === $before, 'Duplicate mapped code caused parti
 $expect(Apps::record('APP-1001') === $history, 'Mapping/import changed a historical application');
 $expect(Mapping::value(['a/b' => ['~code' => 0]], '/a~1b/~0code') === '0', 'Escaped pointer or zero scalar failed');
 $distinct = Mapping::distinctValues([['state' => true], ['state' => false], ['state' => true], ['state' => 0], ['state' => null], ['state' => ''], ['state' => '0']], ['/state']);
-$expect($distinct['/state'] === ['0', 'false', 'true'], 'Distinct values lost zero/false or retained duplicates/null');
+$expect($distinct['/state'] === [null, '0', 'false', 'true'], 'Distinct values lost Blank, zero, or false');
+$blank = Mapping::normalize(array_replace($mapping, ['activeValue' => null]));
+$expect(array_key_exists('activeValue', $blank) && $blank['activeValue'] === null, 'Explicit Blank was discarded');
+$reject(static fn () => Mapping::normalize(array_diff_key($mapping, ['activeValue' => true])));
+$expect(Mapping::matchesAvailability(['status' => 'null'], '/status', 'null')
+    && !Mapping::matchesAvailability(['status' => 'null'], '/status', null)
+    && !Mapping::matchesAvailability(['status' => []], '/status', null), 'Blank matched a literal or structured value');
 $fields = Mapping::fields([['profile' => ['code' => 'X', 'password' => 'hidden'], 'nullable' => null, 'array' => ['one']]]);
 $expect(in_array('/profile/code', $fields, true) && in_array('/nullable', $fields, true) && !in_array('/profile/password', $fields, true), 'Unsafe/missing mapping field discovery');
 $records[1]['classification']['value'] = 'DENY'; $snapshot['resources'][$list['resource']] = $records;

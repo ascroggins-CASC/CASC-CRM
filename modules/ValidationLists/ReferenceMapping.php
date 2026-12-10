@@ -10,7 +10,7 @@ final class ReferenceMapping
 {
     public static function defaults(): array { return ['code' => '/code', 'label' => '/title', 'description' => '/description', 'active' => '', 'activeValue' => '']; }
 
-    public static function normalize(mixed $input): array
+    public static function normalize(mixed $input, string $resource = ''): array
     {
         if (!is_array($input)) { throw new ApplicationValidation(['Choose the API fields for the choice code and display label.']); }
         $mapping = [];
@@ -25,13 +25,41 @@ final class ReferenceMapping
             }
             $mapping[$key] = $value;
         }
-        $activeValue = $input['activeValue'] ?? '';
-        if (!is_string($activeValue) || strlen($activeValue) > 120 || ($mapping['active'] !== '' && $activeValue === '')) { throw new ApplicationValidation(['Enter the value that marks a choice as active.']); }
-        $mapping['activeValue'] = $activeValue;
+        $activeValue = array_key_exists('activeValue', $input) ? $input['activeValue'] : '';
+        if (($activeValue !== null && (!is_string($activeValue) || strlen($activeValue) > 120))
+            || ($mapping['active'] !== '' && $activeValue === '')) {
+            throw new ApplicationValidation(['Enter the value that marks a choice as active.']);
+        }
+        $mapping['activeValue'] = $mapping['active'] === '' ? '' : $activeValue;
+        if ($resource === 'academic-periods') {
+            foreach (['termStartFrom', 'termStartThrough'] as $key) {
+                $bound = $input[$key] ?? '';
+                if ($bound === '') { continue; }
+                if (!is_string($bound) || !preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $bound, $parts)
+                    || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+                    throw new ApplicationValidation(['Enter valid term start dates.']);
+                }
+                $mapping[$key] = $bound;
+            }
+            if (isset($mapping['termStartFrom'], $mapping['termStartThrough']) && $mapping['termStartFrom'] > $mapping['termStartThrough']) {
+                throw new ApplicationValidation(['The latest term start date must be on or after the earliest start date.']);
+            }
+        }
         return $mapping;
     }
 
     public static function value(array $record, string $path): ?string
+    {
+        return self::scalar(self::rawValue($record, $path));
+    }
+
+    public static function matchesAvailability(array $record, string $path, ?string $expected): bool
+    {
+        $value = self::rawValue($record, $path);
+        return $expected === null ? ($value === null || $value === '') : self::scalar($value) === $expected;
+    }
+
+    private static function rawValue(array $record, string $path): mixed
     {
         if ($path === '') { return null; }
         $value = $record;
@@ -40,6 +68,11 @@ final class ReferenceMapping
             if (!is_array($value) || !array_key_exists($part, $value)) { return null; }
             $value = $value[$part];
         }
+        return $value;
+    }
+
+    private static function scalar(mixed $value): ?string
+    {
         return is_string($value) || is_int($value) || is_float($value) ? (string) $value : (is_bool($value) ? ($value ? 'true' : 'false') : null);
     }
 
@@ -65,12 +98,19 @@ final class ReferenceMapping
         $values = [];
         foreach ($fields as $path) {
             $values[$path] = [];
+            $hasBlank = false;
             foreach (array_slice($records, 0, 20) as $record) {
                 if (!is_array($record)) { continue; }
-                $value = self::value($record, $path);
-                if ($value !== null && $value !== '' && strlen($value) <= 120 && !in_array($value, $values[$path], true)) { $values[$path][] = $value; }
+                $raw = self::rawValue($record, $path);
+                if ($raw === null || $raw === '') {
+                    $hasBlank = true;
+                    continue;
+                }
+                $value = self::scalar($raw);
+                if ($value !== null && strlen($value) <= 120 && !in_array($value, $values[$path], true)) { $values[$path][] = $value; }
             }
             sort($values[$path], SORT_STRING);
+            if ($hasBlank) { array_unshift($values[$path], null); }
         }
         return $values;
     }
