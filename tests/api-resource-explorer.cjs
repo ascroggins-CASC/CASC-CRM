@@ -6,7 +6,7 @@ function node(tag = '') {
         setAttribute() {}, appendChild(child) { this.children.push(child); }, replaceChildren() { this.children = []; },
         addEventListener(name, fn) { this.listeners[name] = fn; }};
 }
-const elements = Object.fromEntries(['validation-list-form','list-source','api-resource','api-preview-panel','api-preview-status','api-mapping-status','api-preview-table','load-api-resources','reload-api-resources','validation-list-data','api-field-mapping','map-active-value','list-save-state','api-show-all-columns','api-column-summary','api-connection','api-resource-search','api-resource-search-status','api-availability-value','term-date-settings','term-date-setup','term-date-bounds','term-start-from','term-start-through'].map(id => [id,node()]));
+const elements = Object.fromEntries(['validation-list-form','list-source','api-resource','api-preview-panel','api-preview-status','api-mapping-status','api-preview-table','load-api-resources','reload-api-resources','validation-list-data','api-field-mapping','map-active-value','list-save-state','api-show-all-columns','api-column-summary','api-connection','api-resource-search','api-resource-search-status','api-availability-value'].map(id => [id,node()]));
 elements['list-source'].value = 'local';
 elements['api-connection'].value = 'ethos-default';
 elements['validation-list-form'].dataset = {csrf:'synthetic-csrf',saveUrl:'local'};
@@ -80,7 +80,7 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
     assert.equal(mapping().activeValue,null);
     elements['map-active-value'].value='"term"';elements['map-active-value'].listeners.change();
     assert.equal(mapping().activeValue,'term');
-    assert.equal(elements['term-date-settings'].hidden,true);
+    assert.equal(elements['term-date-settings'],undefined);
     elements['api-show-all-columns'].checked=false;elements['api-show-all-columns'].listeners.change();
     assert.ok(headers().includes('category.type'),'Mapped nested field should remain visible');
     assignColumn('category.type','');
@@ -181,6 +181,7 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
     assert.equal(elements['api-column-summary'].textContent,'');
     emptyPreview=false;elements['reload-api-resources'].listeners.click();await tick();await tick();
     assert.equal(elements['api-preview-table'].children[0].tag,'table','A populated refresh did not replace the empty message');
+    for (const id of ['term-date-settings','term-date-setup','term-date-bounds','term-start-from','term-start-through']) elements[id]=node();
     elements['validation-list-data'].textContent = JSON.stringify({id:'delivered_terms',kind:'academic_terms',source:'local'});
     elements['api-resource-bootstrap'].textContent = JSON.stringify({liveEnabled:true});
     elements['list-source'].value='local';elements['api-resource'].value='';

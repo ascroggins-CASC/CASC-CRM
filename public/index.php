@@ -403,7 +403,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     $choiceSearchRequest = ($_POST['action'] ?? '') === 'search-form-choices' && in_array($page, ['application-form','recruitment-form','application-form-preview','recruitment-form-preview','application-edit','inquiry-new','scholarship-form','employment-form','scholarship-form-preview','employment-form-preview','field-group','field-group-preview'], true);
     $createFormRequest = in_array($page, ['application-forms', 'recruitment-forms','scholarship-forms','employment-forms'], true) && ($_POST['action'] ?? '') === 'create-form';
     $deleteFormRequest = in_array($page, ['application-forms', 'recruitment-forms','scholarship-forms','employment-forms'], true) && ($_POST['action'] ?? '') === 'delete-form';
-    $addDeliveredTermsRequest = $page === 'validation-lists' && ($_POST['action'] ?? '') === 'add-delivered-terms';
     $deleteListRequest = $page === 'validation-lists' && ($_POST['action'] ?? '') === 'delete-list';
     $listStatusRequest = $page === 'validation-lists' && ($_POST['action'] ?? '') === 'set-list-status';
     $listRequest = (($_POST['action'] ?? '') === 'save-list' || ($canImportEthos && ($_POST['action'] ?? '') === 'load-list-choices')) && $page === 'validation-list-edit';
@@ -422,7 +421,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
     $inquiryRequest = ($_POST['action'] ?? '') === 'record-inquiry' && $page === 'inquiry-new';
     $followupRequest = ($_POST['action'] ?? '') === 'update-inquiry' && $page === 'inquiry';
     $linkRequest = $page === 'prospect-link-preview' && $isAdmin && in_array($_POST['action'] ?? '', ['preview-match', 'preview-link'], true);
-    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$sessionSettingsRequest && !$listStatusRequest && !$addDeliveredTermsRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$listCsvRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
+    if (!DemoAccess::verifyToken($_POST['csrf'] ?? null) || (!$libraryRequest && !$applicationImportRequest && !$eventRequest && !$crmConfigRequest && !$sessionSettingsRequest && !$listStatusRequest && !$deleteListRequest && !$mappingRequest && !$listPageRequest && !$listCsvRequest && !$choiceSearchRequest && !$editorChoicesRequest && !$deleteFormRequest && !$profileRequest && !$passwordRequest && !$userRequest && !$createFormRequest && !$schemaRequest && !$listRequest && !$importRequest && !$apiRequest && !$themeRequest && !$applicantSigninRequest && !$explorerRequest && !$inquiryRequest && !$followupRequest && !$linkRequest && !(($_POST['action'] ?? '') === 'save-application' && $page === 'application-edit'))) {
         http_response_code(403);
         exit('This action is not allowed for your role or session.');
     }
@@ -484,16 +483,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !isset($postalError) && 
         if ($crmConfigRequest) {
             \App\Core\CrmModules::save($_POST);
             header('Location: ' . page_url('crm-config') . '&tab=modules&saved=1', true, 303); exit;
-        }
-        if ($addDeliveredTermsRequest) {
-            if (DemoValidationLists::addDeliveredTerms()) {
-                \App\Core\WorkspaceConfiguration::commit();
-                $_SESSION['list_status_notice'] = 'The empty delivered Terms list was added.';
-            } else {
-                $_SESSION['list_status_notice'] = 'The delivered Terms list already exists.';
-            }
-            header('Location: ' . page_url('validation-lists'), true, 303);
-            exit;
         }
         if ($deleteListRequest) {
             if (!is_string($_POST['list_id'] ?? null) || !is_string($_POST['revision'] ?? null) || !ctype_digit($_POST['revision'])) { throw new ApplicationValidation(['Choose a valid validation list and revision.']); }

@@ -10,7 +10,7 @@ final class ReferenceMapping
 {
     public static function defaults(): array { return ['code' => '/code', 'label' => '/title', 'description' => '/description', 'active' => '', 'activeValue' => '']; }
 
-    public static function normalize(mixed $input, string $resource = ''): array
+    public static function normalize(mixed $input, bool $allowTermDates = false): array
     {
         if (!is_array($input)) { throw new ApplicationValidation(['Choose the API fields for the choice code and display label.']); }
         $mapping = [];
@@ -31,7 +31,7 @@ final class ReferenceMapping
             throw new ApplicationValidation(['Enter the value that marks a choice as active.']);
         }
         $mapping['activeValue'] = $mapping['active'] === '' ? '' : $activeValue;
-        if ($resource === 'academic-periods') {
+        if ($allowTermDates) {
             foreach (['termStartFrom', 'termStartThrough'] as $key) {
                 $bound = $input[$key] ?? '';
                 if ($bound === '') { continue; }

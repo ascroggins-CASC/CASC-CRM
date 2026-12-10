@@ -59,18 +59,32 @@ $beforeFailure = Lists::get($new['id']);
 try { Lists::refresh($new['id'], 2, static function () { throw new RuntimeException('Synthetic offline failure'); }); } catch (RuntimeException) {}
 $expect(Lists::get($new['id']) === $beforeFailure, 'Failed fetch changed the saved list');
 $range = $registration + ['termStartFrom' => '2098-01-01', 'termStartThrough' => '2098-01-01'];
-$rangeInput = array_replace($list, ['resource' => 'academic-periods', 'mapping' => $range]);
 $filteredTerms = $snapshot;
 $filteredTerms['resources']['academic-periods'][1]['registration'] = null;
-$savedRange = Lists::saveAndRefresh('terms', $rangeInput, 4, static fn () => $filteredTerms);
+$filteredTerms['resources']['academic-periods'][4]['registration'] = 'closed';
+
+$rangeInput = array_replace($list, ['resource' => 'academic-periods', 'mapping' => $range, 'kind' => 'academic_terms']);
+$legacy = Lists::saveAndRefresh('terms', $rangeInput, 4, static fn () => $filteredTerms);
+$expect(!isset($legacy['kind']) && !isset($legacy['mapping']['termStartFrom']) && !isset($legacy['mapping']['termStartThrough'])
+    && array_key_exists('activeValue', $legacy['mapping']) && $legacy['mapping']['activeValue'] === null,
+    'An ordinary API list accepted date bounds or lost Blank availability');
+$_SESSION['validation_lists']['terms']['mapping'] = $range;
+Lists::import('terms', $legacy['revision'], $filteredTerms);
+$expect(array_column(Lists::get('terms')['items'], null, 'code')['NOW']['eligible'],
+    'An ordinary API list applied previously saved date bounds');
+
+$deliveredId = \App\Core\FormFieldGroups::TERMS_LIST_ID;
+$starter = \App\Core\FormFieldGroups::starterLists()[$deliveredId];
+$_SESSION['validation_lists'][$deliveredId] = $starter;
+$rangeInput = array_replace($starter, ['source' => 'api', 'resource' => 'academic-periods', 'mapping' => $range]);
+$savedRange = Lists::saveAndRefresh($deliveredId, $rangeInput, $starter['revision'], static fn () => $filteredTerms);
 $expect($savedRange['mapping'] === $range && array_column(Lists::active($savedRange), 'code') === ['FUTURE'],
-    'Term bounds were not saved or applied inclusively');
-$expect(in_array('NOW', array_column($savedRange['items'], 'code'), true), 'Narrowing the range discarded a previously imported term');
+    'Term bounds were not saved or applied inclusively on delivered Terms');
 $expect((array_column(Apps::schema()['fields'], null, 'id')['term']['listId'] ?? null) === 'terms'
-    && Apps::record('APP-1001') === $before, 'Term date filter changed a form link or historical snapshot');
+    && Apps::record('APP-1001') === $before, 'Adding a delivered Term date filter changed a form link or historical snapshot');
 foreach ([['termStartFrom' => '2098-02-30'], ['termStartFrom' => '2098-01-02']] as $invalid) {
     $rejected = false;
-    try { Reference::items('academic-periods', $records, array_replace($range, $invalid)); }
+    try { Reference::items('academic-periods', $records, array_replace($range, $invalid), allowTermDates: true); }
     catch (\App\Modules\Applications\ApplicationValidation) { $rejected = true; }
     $expect($rejected, 'An invalid or reversed date range was accepted');
 }

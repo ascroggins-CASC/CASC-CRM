@@ -33,13 +33,13 @@ final class EthosReferenceData
         return $snapshot;
     }
 
-    public static function items(string $resource, array $records, ?array $mapping = null): array
+    public static function items(string $resource, array $records, ?array $mapping = null, bool $allowTermDates = false): array
     {
         $limit = $resource === 'educational-institutions' ? self::INSTITUTION_LIMIT : 10000;
         if ((!in_array($resource, self::RESOURCES, true) && $mapping === null) || !array_is_list($records) || count($records) > $limit) {
             throw new \RuntimeException('Invalid reference resource.');
         }
-        $mapping = ReferenceMapping::normalize($mapping ?? ReferenceMapping::defaults(), $resource);
+        $mapping = ReferenceMapping::normalize($mapping ?? ReferenceMapping::defaults(), $allowTermDates && $resource === 'academic-periods');
         $items = []; $ids = []; $codes = [];
         foreach ($records as $record) {
             if (!is_array($record)) { throw new \RuntimeException('The resource contains a row that cannot be mapped.'); }

@@ -99,21 +99,23 @@
     var columnMappings = [];
     var roles = {code:'Choice code', label:'Display label', description:'Help text', active:'Availability field'};
     var pendingMapping = Object.assign({}, saved.mapping || ((resource.value === 'academic-periods' || resource.value === 'academic-programs') ? {code:'/code',label:'/title',description:'',active:'',activeValue:''} : {}));
-    function isTermImport() {
-        return source.value === 'api' && resource.value === 'academic-periods';
+    function canFilterTermDates() {
+        return !!termDateSettings && source.value === 'api' && resource.value === 'academic-periods';
     }
 
     function renderMappings() {
         var api = source.value === 'api';
         mappingPanel.hidden = !api;
-        var termImport = isTermImport();
-        termDateSettings.hidden = !termImport && saved.kind !== 'academic_terms';
-        termDateSetup.hidden = termImport;
-        termDateBounds.hidden = !termImport;
-        termStartFrom.disabled = !termImport;
-        termStartThrough.disabled = !termImport;
-        termStartFrom.value = termImport ? pendingMapping.termStartFrom || '' : '';
-        termStartThrough.value = termImport ? pendingMapping.termStartThrough || '' : '';
+        if (termDateSettings) {
+            var useDates = canFilterTermDates();
+            termDateSettings.hidden = false;
+            termDateSetup.hidden = useDates;
+            termDateBounds.hidden = !useDates;
+            termStartFrom.disabled = !useDates;
+            termStartThrough.disabled = !useDates;
+            termStartFrom.value = useDates ? pendingMapping.termStartFrom || '' : '';
+            termStartThrough.value = useDates ? pendingMapping.termStartThrough || '' : '';
+        }
         var field = pendingMapping.active;
         var availability = document.getElementById('api-availability-value');
         if (availability) { availability.hidden = !field; }
@@ -143,7 +145,7 @@
         var mapping = {};
         mappingKeys.forEach(function (key) { mapping[key] = pendingMapping[key] || ''; });
         mapping.activeValue = mapping.active && pendingMapping.activeValue !== undefined ? pendingMapping.activeValue : '';
-        if (isTermImport()) {
+        if (canFilterTermDates()) {
             if (pendingMapping.termStartFrom) { mapping.termStartFrom = pendingMapping.termStartFrom; }
             if (pendingMapping.termStartThrough) { mapping.termStartThrough = pendingMapping.termStartThrough; }
         }
@@ -175,14 +177,16 @@
         mappingChanged();
     });
 
-    [termStartFrom, termStartThrough].forEach(function (input) {
-        input.addEventListener('input', function () {
-            pendingMapping.termStartFrom = termStartFrom.value;
-            pendingMapping.termStartThrough = termStartThrough.value;
-            collectMapping();
-            mappingChanged();
+    if (termDateSettings) {
+        [termStartFrom, termStartThrough].forEach(function (input) {
+            input.addEventListener('input', function () {
+                pendingMapping.termStartFrom = termStartFrom.value;
+                pendingMapping.termStartThrough = termStartThrough.value;
+                collectMapping();
+                mappingChanged();
+            });
         });
-    });
+    }
 
     function pathFor(column) { return '/' + String(column).replace(/~/g, '~0').replace(/\//g, '~1'); }
     function fieldLabel(path) {

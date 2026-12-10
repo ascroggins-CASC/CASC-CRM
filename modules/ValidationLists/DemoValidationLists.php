@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace App\Modules\ValidationLists;
 
+use App\Core\FormFieldGroups;
 use App\Modules\Applications\ApplicationValidation;
 require_once __DIR__ . '/EthosReferenceData.php';
+require_once dirname(__DIR__, 2) . '/src/Core/FormFieldGroups.php';
 
 /** Reusable reference lists in private demo sessions; no API calls are made. */
 final class DemoValidationLists
@@ -35,17 +37,6 @@ final class DemoValidationLists
 
     public static function all(): array { self::seed(); return $_SESSION['validation_lists']; }
     public static function get(string $id): ?array { return self::all()[$id] ?? null; }
-
-    public static function addDeliveredTerms(): bool
-    {
-        require_once dirname(__DIR__, 2) . '/src/Core/FormFieldGroups.php';
-        $id = \App\Core\FormFieldGroups::TERMS_LIST_ID;
-        $lists = self::all();
-        if (isset($lists[$id])) { return false; }
-        if (count($lists) >= self::MAX_LISTS) { throw new ApplicationValidation(['This demo supports up to 100 lists.']); }
-        $_SESSION['validation_lists'][$id] = \App\Core\FormFieldGroups::starterLists()[$id];
-        return true;
-    }
 
     /** Retire a list from new selections without changing existing forms or record snapshots. */
     public static function setDisabled(string $id,bool $disabled,int $revision): array
@@ -91,6 +82,7 @@ final class DemoValidationLists
     /** Recheck all form definitions and retained record usage before removing a list. */
     public static function deletionBlocker(string $id): ?string
     {
+        if ($id === FormFieldGroups::TERMS_LIST_ID) { return 'The delivered Terms list cannot be deleted.'; }
         $example = self::isStarterExample(self::get($id) ?? []);
         $starterField = $example ? self::STARTER_BINDINGS[$id] : null;
         $forms = array_merge([$_SESSION['application_demo']['schema'] ?? [], $_SESSION['recruitment_form'] ?? []], array_values($_SESSION['application_demo']['forms'] ?? []), array_values($_SESSION['recruitment_forms'] ?? []));
@@ -265,7 +257,8 @@ final class DemoValidationLists
         if (($snapshot['connection'] ?? ($fromFile ? 'ethos-default' : $connection)) !== $connection) { throw new ApplicationValidation(['The fetched data belongs to another API connection.']); }
         $records = $snapshot['resources'][$resource] ?? null;
         if (!is_array($records)) { throw new ApplicationValidation(['The snapshot is missing this resource. Run the export again.']); }
-        $incoming = EthosReferenceData::items($resource, $records, $list['mapping'] ?? null);
+        $incoming = EthosReferenceData::items($resource, $records, $list['mapping'] ?? null,
+            allowTermDates: $id === FormFieldGroups::TERMS_LIST_ID);
         $old = array_column($list['items'], null, 'code'); $merged = [];
         foreach ($incoming as $item) {
             $previous = $old[$item['code']] ?? null;
@@ -497,8 +490,9 @@ final class DemoValidationLists
         if ($existing === null && count(self::all()) >= self::MAX_LISTS) { throw new ApplicationValidation(['This demo supports up to 100 lists.']); }
         $id = $existing['id'] ?? 'list_' . bin2hex(random_bytes(6));
         $saved = ['id' => $id, 'name' => trim($input['name']), 'description' => trim($input['description']), 'source' => $input['source'], 'resource' => trim($input['resource']), 'items' => $items, 'revision' => $revision + 1];
-        if (($existing['kind'] ?? '') === 'academic_terms') { $saved['kind'] = 'academic_terms'; }
-        if ($saved['source'] === 'api' && ($saved['kind'] ?? '') === 'academic_terms' && $saved['resource'] !== 'academic-periods') {
+        $deliveredTerms = $id === FormFieldGroups::TERMS_LIST_ID;
+        if ($deliveredTerms) { $saved['kind'] = 'academic_terms'; }
+        if ($saved['source'] === 'api' && $deliveredTerms && $saved['resource'] !== 'academic-periods') {
             throw new ApplicationValidation(['Choose Academic periods as the API resource for this Terms list.']);
         }
         if(isset($existing['disabled']))$saved['disabled']=$existing['disabled'];
@@ -509,7 +503,7 @@ final class DemoValidationLists
             foreach (['createdAt','createdBy'] as $key) { if (array_key_exists($key, $existing)) { $saved[$key] = $existing[$key]; } }
         }
         if ($saved['source'] === 'api' && isset($input['mapping'])) {
-            $saved['mapping'] = ReferenceMapping::normalize($input['mapping'], $saved['resource']);
+            $saved['mapping'] = ReferenceMapping::normalize($input['mapping'], allowTermDates: $deliveredTerms);
             if (!preg_match('/^[a-z][a-z0-9-]{0,119}$/D', $saved['resource'])) { throw new ApplicationValidation(['Choose an API resource for this mapping.']); }
             if (isset($existing['syncedAt']) && ($saved['resource'] !== $existing['resource'] || $saved['mapping']['code'] !== ($existing['mapping']['code'] ?? '/code'))) {
                 throw new ApplicationValidation(['An imported list must keep its resource and code mapping. Create another list to use different codes.']);

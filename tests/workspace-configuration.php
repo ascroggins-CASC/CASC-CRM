@@ -30,7 +30,15 @@ try {
         'Clean workspace did not deliver an empty Academic terms list');
     $terms['name'] = 'Application terms';
     $terms['items'] = [['code' => 'SAMPLE', 'label' => 'Sample term', 'description' => '', 'active' => true]];
-    $expect(Lists::save('delivered_terms', $terms, 1)['kind'] === 'academic_terms', 'Renaming or adding custom choices lost the Academic terms type');
+    $savedTerms = Lists::save('delivered_terms', $terms, 1);
+    $expect($savedTerms['kind'] === 'academic_terms', 'Renaming or adding custom choices lost the Academic terms type');
+    try {
+        Lists::delete('delivered_terms', $savedTerms['revision']);
+        throw new LogicException('The delivered Terms list was deleted');
+    } catch (\App\Modules\Applications\ApplicationValidation $error) {
+        $expect(str_contains($error->getMessage(), 'delivered Terms list cannot be deleted'), 'Wrong delivered list deletion error');
+    }
+    $expect(Lists::get('delivered_terms') === $savedTerms, 'Rejected deletion changed the delivered Terms list');
     $expect(array_keys($library::listing()) === $starterIds && count($starterIds) === 6, 'Clean workspace omitted delivered groups');
     $country = static fn () => array_column($library::schema('permanent-address')['fields'], null, 'id')['country'];
     $expect($country()['type'] === 'text' && !isset($country()['listId']), 'An empty list took over the country field');
@@ -76,18 +84,6 @@ try {
     $expect(isset($_SESSION['validation_list_usage']['student_type']['first']), 'Choice use protection not shared');
     try { Forms::deleteForm($id, 3); throw new LogicException('Another login deleted a used form'); } catch (RuntimeException $error) { $expect($error->getCode() === 422, 'Shared form usage not protected'); }
     $expect($record['schema']['fields'][0]['optionDetails'][0]['label'] !== 'New student', 'Historical snapshot altered');
-    $beforeTerms = Config::capture();
-    $expect(Lists::addDeliveredTerms(), 'An existing workspace could not add delivered Terms');
-    Config::commit();
-    $_SESSION = []; Config::load();
-    $afterTerms = Config::capture();
-    $expect($afterTerms['validation_lists']['delivered_terms'] === $starterLists['delivered_terms'], 'Delivered Terms was not persisted intact');
-    unset($afterTerms['validation_lists']['delivered_terms']);
-    $expect($afterTerms === $beforeTerms, 'Adding delivered Terms changed other lists, forms, or links');
-    $termsRaw = file_get_contents(Config::path());
-    $expect(!Lists::addDeliveredTerms(), 'Duplicate delivered Terms was added');
-    Config::commit();
-    $expect(file_get_contents(Config::path()) === $termsRaw, 'Adding delivered Terms twice rewrote the workspace');
     $before = $_SESSION;
     $external = json_decode(file_get_contents(Config::path()), true); $external['revision']++;
     file_put_contents(Config::path(), json_encode($external));
