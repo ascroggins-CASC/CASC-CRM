@@ -29,5 +29,37 @@ try {
     $legacy=['id'=>'old','fieldTemplate'=>['group'=>'permanent-address','slot'=>'street','instance'=>'group_123456789abc','version'=>1]];
     $check(Groups::slot($legacy)['label']==='Street address','Starter edit rewrote version 1 binding');
     Library::reset();$check(Library::schema($id)['revision']===3,'Private library did not persist');$check(Apps::forms()['general']===$original,'Library updates changed a consuming form');
+    $schools = ['id'=>'test_schools','name'=>'Test schools','description'=>'','source'=>'api',
+        'resource'=>'educational-institutions','revision'=>1,'items'=>[]];
+    $schoolCount = 45000;
+    for ($i = 0; $i < $schoolCount; $i++) {
+        $schools['items'][] = ['code'=>'SCH'.$i,'label'=>'Synthetic school '.$i,'description'=>str_repeat('Example. ', 35),'active'=>true];
+    }
+    $_SESSION['validation_lists']['test_schools'] = $schools;
+    $directory = Library::create('School directory');
+    $schema = Library::schema($directory);
+    $schema['fields'] = [
+        ['id'=>'school','label'=>'School','type'=>'select','help'=>'','required'=>false,'options'=>[],
+            'listId'=>'test_schools','excludedChoices'=>['SCH0'],'width'=>'half'],
+        ['id'=>'note','label'=>'Note','type'=>'select','help'=>'','required'=>false,'options'=>['Example choice']],
+    ];
+    $v2School = Library::save($directory, $schema, 1);
+    $stored = json_decode(file_get_contents(Library::path()), true, 40, JSON_THROW_ON_ERROR);
+    $stored['groups'][$directory]['versions'][2]['fields'][0]['options'] = ['SCH1'];
+    $stored['groups'][$directory]['versions'][2]['fields'][0]['optionDetails'] = [$schools['items'][1]];
+    file_put_contents(Library::path(), json_encode($stored, JSON_THROW_ON_ERROR));
+    $v2School['fields'][0]['width'] = 'full';
+    Library::save($directory, $v2School, 2);
+    $stored = json_decode(file_get_contents(Library::path()), true, 40, JSON_THROW_ON_ERROR);
+    foreach ([2, 3] as $revision) {
+        $version = $stored['groups'][$directory]['versions'][$revision];
+        $school = $version['fields'][0];
+        $check($school['options'] === [] && !isset($school['optionDetails']), 'Library persisted expanded shared choices');
+        $check($school['listId'] === 'test_schools' && $school['excludedChoices'] === ['SCH0'], 'List link or exclusions changed');
+        $check($version['fields'][1]['options'] === ['Example choice'], 'Local choices were lost');
+        $check($school['width'] === ($revision === 2 ? 'half' : 'full'), 'Versioned layout changed');
+    }
+    $preview = \App\Modules\ValidationLists\DemoValidationLists::resolveSchema(Library::schema($directory));
+    $check(count($preview['fields'][0]['options']) === $schoolCount - 1, 'Large list did not resolve for preview');
     echo "Field group library passed: persistence, starter edits, custom creation/copy, versioned insertion contracts, archived history, stale/invalid saves and unchanged consuming forms.\n";
 }finally {foreach(glob($dir.'/*')?:[] as $file)unlink($file);rmdir($dir);putenv('CRM_STAFF_STORE');Library::reset();}

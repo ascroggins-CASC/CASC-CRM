@@ -128,5 +128,16 @@ const questionCount=()=>canvas.querySelectorAll('.builder-field').length;
     await get('move-group-down-permanent_street').fire('click');
     assert.ok(canvas.children[1].classList.contains('builder-address-block'),'The address group did not move as one block');
     assert.equal(canvas.children[1].querySelectorAll('.builder-field').length,5);
+    const removeAddress = () => canvas.querySelector('.builder-address-block').querySelectorAll('button')
+        .find(button => button.title === 'Remove Permanent address field group');
+    assert.ok(removeAddress(), 'The field group header has no remove action');
+    await removeAddress().fire('click');
+    assert.equal(canvas.querySelector('.builder-address-block'), null);
+    assert.equal(questionCount(), 1, 'Removal did not preserve the question moved out of the group');
+    await get('undo-form').fire('click');
+    assert.equal(canvas.querySelector('.builder-address-block').querySelectorAll('.builder-field').length, 5);
+    await removeAddress().fire('click');
+    await get('save-form').fire('click');
+    assert.deepEqual(sent.fields.map(field => field.id), [ids.country]);
     console.log('Field group UI passed: Address toolbar and question type, cancellation, placeholder replacement, lookup toggle, Undo, duplicate prevention and field limits.');
 })().catch(error=>{console.error(error.message);process.exitCode=1;});

@@ -604,7 +604,7 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 }
 :is(.builder-address-block, .builder-branch-block):has(> .builder-group-move) { position: relative; }
 .builder-branch-block:has(> .builder-group-move) { padding-top: 44px; }
-.builder-address-block:has(> .builder-group-move) .builder-address-head h3 { padding-inline-end: 72px; }
+.builder-address-block:has(> .builder-group-move) .builder-address-head h3 { padding-inline-end: 108px; }
 .builder-group-move { position: absolute; inset-block-start: 8px; inset-inline-end: 12px; display: flex; gap: 4px; }
 .form-design-inline .builder-branch-block > .builder-field { margin: 0; }
 @media (min-width: 701px) { .builder-branch-block > .form-field-half { width: calc(50% - 8px); } }

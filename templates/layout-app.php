@@ -20,7 +20,7 @@
     <?php endif; ?>
     <link rel="icon" href="<?= e($siteTheme['favicon'] ?? 'static/favicon.svg') ?>">
     <link rel="stylesheet" href="static/css/app.css">
-    <?php $useVersionedCrmStyles = $page === 'validation-list-edit' || ($page === 'signin' && ($_GET['tab'] ?? '') === 'applicant'); ?>
+    <?php $useVersionedCrmStyles = in_array($page, ['validation-list-edit', 'application-form', 'recruitment-form', 'scholarship-form', 'employment-form', 'field-group'], true) || ($page === 'signin' && ($_GET['tab'] ?? '') === 'applicant'); ?>
     <link rel="stylesheet" href="static/css/crm.css<?= $useVersionedCrmStyles ? '?v=' . filemtime(dirname(__DIR__) . '/public/static/css/crm.css') : '' ?>">
     <style id="saved-site-theme"><?= \App\Modules\Theme\ThemeSettings::css() ?></style>
     <?php if ($page === 'api-config'): ?><link rel="stylesheet" href="static/css/applications.css"><?php endif; ?>

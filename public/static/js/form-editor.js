@@ -355,6 +355,20 @@
             if (layout.startRow === undefined) { delete field.startRow; } else { field.startRow = layout.startRow; }
         });
     }
+    function removeQuestions(start, end, message) {
+        var removed = new Set(schema.fields.slice(start, end + 1).map(function (field) { return field.id; }));
+        schema.fields.splice(start, end - start + 1);
+        schema.fields.forEach(function (field) {
+            if (removed.has(field.showWhen?.field)) { delete field.showWhen; }
+            if (field.postalLookup && Object.values(field.postalLookup).some(function (id) { return removed.has(id); })) {
+                delete field.postalLookup;
+            }
+        });
+        selected = schema.fields[Math.min(start, schema.fields.length - 1)]?.id || null;
+        markChanged(); renderCanvas(); renderSettings();
+        var target = selected ? settings.querySelector('input, textarea') : document.querySelector('[data-add-field]');
+        target?.focus(); announce(message);
+    }
     function moveGroupControls(index, label, ranges, groups, end) {
         var controls = el('div', 'builder-group-move');
         [-1, 1].forEach(function (direction) {
@@ -372,6 +386,11 @@
             button.id = id;
             controls.appendChild(button);
         });
+        if (!fixedFields && end !== undefined) {
+            controls.appendChild(tool('remove', 'Remove ' + label + ' field group', false, function () {
+                removeQuestions(index, end, label + ' removed from this form. Use Undo to restore it.');
+            }));
+        }
         return controls;
     }
     var groupMoveDialog = document.getElementById('group-move-dialog');
@@ -608,10 +627,7 @@
                 var copy = JSON.parse(JSON.stringify(field)); copy.id = fieldId(); copy.label += ' (copy)'; schema.fields.splice(index + 1, 0, copy); markChanged(); choose(copy.id, true); announce('Field duplicated.');
             }));
             tools.appendChild(tool('remove', 'Remove ' + field.label, false, function () {
-                branchChildren(field).forEach(function (child) { delete child.showWhen; });
-                schema.fields.forEach(function(other){if(other.postalLookup&&Object.values(other.postalLookup).includes(field.id))delete other.postalLookup;});
-                schema.fields.splice(index, 1); selected = schema.fields[Math.min(index, schema.fields.length - 1)]?.id || null; markChanged(); renderCanvas(); renderSettings();
-                var target = selected ? settings.querySelector('input') : document.querySelector('[data-add-field]'); target.focus(); announce('Field removed from this form. Existing ' + recordLabel + ' keep their answers.');
+                removeQuestions(index, index, 'Field removed from this form. Existing ' + recordLabel + ' keep their answers.');
             }));
             }
             if (attachment) {

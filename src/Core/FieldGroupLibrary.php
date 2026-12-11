@@ -23,7 +23,21 @@ final class FieldGroupLibrary
             try {if(filesize($path)>20000000)throw new \RuntimeException();$data=json_decode((string)file_get_contents($path),true,40,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new \RuntimeException('Field group library is unavailable.',503);}
             if(($data['format']??null)!==1 || !is_array($data['groups']??null))throw new \RuntimeException('Field group library is invalid.',503);
             $groups=$data['groups'];
-            foreach($groups as $id=>$group)if(($group['id']??null)!==$id||!is_int($group['revision']??null)||!is_array($group['versions']??null)||!is_bool($group['archived']??null)||!isset($group['versions'][$group['revision']]))throw new \RuntimeException('Field group library is invalid.',503);
+            foreach ($groups as $id => &$group) {
+                if (($group['id'] ?? null) !== $id || !is_int($group['revision'] ?? null) || !is_array($group['versions'] ?? null)
+                    || !is_bool($group['archived'] ?? null) || !isset($group['versions'][$group['revision']])) {
+                    throw new \RuntimeException('Field group library is invalid.', 503);
+                }
+                // Earlier versions could include a resolved copy of every linked list.
+                foreach ($group['versions'] as &$version) {
+                    if (!is_array($version['fields'] ?? null)) {
+                        throw new \RuntimeException('Field group library is invalid.', 503);
+                    }
+                    $version = Lists::definitionSchema($version);
+                }
+                unset($version);
+            }
+            unset($group);
         }
         self::$cachePath=$path;return self::$cache=$groups;
     }
@@ -102,6 +116,7 @@ final class FieldGroupLibrary
                 }
                 $binding['label']=$field['label'];$binding['type']=$field['type'];$bindings[$slot]=$binding;unset($field['fieldTemplate']);
             }unset($field);
+            $schema = Lists::definitionSchema($schema);
             $schema['bindings']=$bindings;$schema['revision']=$revision+1;
             $group['versions'][$revision+1]=$schema;$group['revision']=$revision+1;$group['modifiedAt']=gmdate('c');$group['modifiedBy']=self::actor();$groups[$id]=$group;return $schema;
         });
