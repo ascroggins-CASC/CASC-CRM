@@ -24,10 +24,18 @@ async function role(value){assert.equal((await request('?page=work',{action:'dem
     assert.equal((await request('?page=field-group&id=missing')).status,404);
     const attendance = await request('?page=field-group&id=high-school-attendance');
     const attendanceFields = model(attendance.text,'application-schema').fields;
+    assert.deepEqual(attendanceFields.slice(0, 5).map(field => [field.id, field.width]), [
+        ['institution', 'full'], ['start_month', 'half'], ['start_year', 'half'],
+        ['end_month', 'half'], ['end_year', 'half'],
+    ]);
     for (const field of attendanceFields.filter(field => ['start_month','end_month'].includes(field.id))) {
         assert.equal(field.type, 'select');
         assert.equal(field.listId, 'delivered_months');
+        assert.equal(field.choiceOrder, 'code');
     }
+    const attendancePreview = await request('?page=field-group-preview&id=high-school-attendance');
+    assert.equal(attendancePreview.status, 200);
+    assert.match(attendancePreview.text, /value="01"[^>]*>January<[^]*value="02"[^>]*>February<[^]*value="12"[^>]*>December</);
     assert.ok(model(attendance.text,'validation-list-catalog').some(list => list.id === 'delivered_months' && list.builtIn));
     assert.doesNotMatch((await request('?page=validation-lists')).text, /id=delivered_months/);
     assert.equal((await request('?page=validation-list-edit&id=delivered_months')).status, 404);

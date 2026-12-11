@@ -28,7 +28,7 @@ final class FormFieldGroups
         foreach(['first_name'=>['First name','text'],'last_name'=>['Last name','text'],'phone'=>['Phone','tel']] as $slot=>[$label,$type])$slots[$slot]=['label'=>$label,'type'=>$type,'crm'=>'emergency.'.$slot,'target'=>'emergency.'.$slot,'legacyId'=>'emergency_'.$slot];
         $groups['emergency-contact']=['label'=>'Emergency contact','description'=>'Contact name and phone number, stored separately from the applicant.','slots'=>$slots];
         foreach(['high_school'=>'High school attendance','college'=>'Previous college attendance'] as $kind=>$label) {
-            $slots=['institution'=>['label'=>$kind==='high_school'?'High school':'Previous college','type'=>'text','crm'=>'education.'.$kind.'.institution','target'=>'education.'.$kind.'.institution','legacyId'=>$kind==='high_school'?'high_school':'college_history','reference'=>['resource'=>'educational-institutions','starterList'=>'delivered_'.$kind.'s','activeValue'=>$kind==='high_school'?'secondarySchool':'postSecondarySchool']]];
+            $slots=['institution'=>['label'=>$kind==='high_school'?'High school':'Previous college','type'=>'text','crm'=>'education.'.$kind.'.institution','target'=>'education.'.$kind.'.institution','legacyId'=>$kind==='high_school'?'high_school':'college_history','width'=>'full','reference'=>['resource'=>'educational-institutions','starterList'=>'delivered_'.$kind.'s','activeValue'=>$kind==='high_school'?'secondarySchool':'postSecondarySchool']]];
             foreach(['start_month'=>['Attended from: month','number'],'start_year'=>['Attended from: year','number'],'end_month'=>['Attended through: month','number'],'end_year'=>['Attended through: year','number'],'gpa'=>['Unweighted GPA','number']] as $slot=>[$title,$type]) {
                 $legacy=$kind==='high_school'?(['start_month'=>'high_school_from_month','start_year'=>'high_school_from_year','end_month'=>'high_school_graduation_month','end_year'=>'high_school_graduation_year','gpa'=>'high_school_gpa'][$slot]):'college_'.$slot;
                 $slots[$slot]=['label'=>$title,'type'=>$type,'crm'=>'education.'.$kind.'.'.$slot,'target'=>'education.'.$kind.'.'.$slot,'legacyId'=>$legacy];
@@ -121,7 +121,7 @@ final class FormFieldGroups
         foreach (self::definitions() as $key => $definition) {
             $fields=[];
             foreach($definition['slots'] as $slot=>$item) {
-                $field=['slot'=>$slot,'legacyId'=>$item['legacyId'],'crm'=>$item['crm'],'target'=>$item['target'],'allowedTypes'=>self::allowedTypes($item),'id'=>'','type'=>$item['type'],'label'=>$item['label'],'help'=>'','required'=>false,'options'=>[],'width'=>'half'];
+                $field=['slot'=>$slot,'legacyId'=>$item['legacyId'],'crm'=>$item['crm'],'target'=>$item['target'],'allowedTypes'=>self::allowedTypes($item),'id'=>'','type'=>$item['type'],'label'=>$item['label'],'help'=>'','required'=>false,'options'=>[],'width'=>$item['width']??'half'];
                 if(isset($item['reference'])) {
                     $reference = $item['reference'];
                     $usable = static fn (array $list): bool => empty($list['disabled'])

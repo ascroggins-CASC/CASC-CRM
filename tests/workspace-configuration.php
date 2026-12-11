@@ -35,6 +35,12 @@ try {
         'July','August','September','October','November','December'], 'Delivered month labels are incorrect');
     foreach (['high-school-attendance', 'college-attendance'] as $attendanceGroup) {
         $attendance = array_column($library::schema($attendanceGroup)['fields'], null, 'id');
+        $expect(array_keys($attendance) === ['institution', 'start_month', 'start_year', 'end_month', 'end_year', 'gpa'],
+            'Delivered attendance questions are out of order');
+        $expect($attendance['institution']['width'] === 'full', 'The institution does not occupy a full row');
+        foreach (['start_month', 'start_year', 'end_month', 'end_year'] as $slot) {
+            $expect($attendance[$slot]['width'] === 'half', 'The attendance month and year cannot share a row');
+        }
         foreach (['start_month', 'end_month'] as $slot) {
             $expect($attendance[$slot]['type'] === 'select' && $attendance[$slot]['listId'] === $groups::MONTHS_LIST_ID
                 && $attendance[$slot]['choiceOrder'] === 'code', 'A delivered attendance month is not a calendar-ordered dropdown');
