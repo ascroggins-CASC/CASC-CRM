@@ -25,6 +25,7 @@
     var activeGroupKey='',groupAnchor=null,groupReturnFocus=null,groupMode='group';
     function choices(field) {
         var items = field.listId ? (field.optionDetails || []).slice() : (field.options || []).map(function (option) { return {code: option, label: option, description: ''}; });
+        if (!field.listId && field.type === 'radio' && field.branching) { return items; }
         var terms = field.choiceOrder === 'startOn' || field.listId === 'terms';
         var countries = field.listResource === 'countries' || (field.listName || '').toLowerCase() === 'countries';
         function unitedStates(choice) { return ['US','USA'].includes(choice.code.trim().toUpperCase()) || /^United States(?: of America)?$/i.test(choice.label.trim()); }
@@ -219,7 +220,11 @@
         var button = el('button', 'builder-tool'); button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.disabled = disabled; button.appendChild(glyph(action)); button.addEventListener('click', callback); return button;
     }
     function branchChildren(field) { return schema.fields.filter(function (child) { return child.showWhen?.field === field.id; }); }
-    function branchAnswers(field) { return field.type === 'checkbox' ? [{code:'1',label:'Yes / checked'},{code:'0',label:'No / unchecked'}] : choices(field); }
+    function branchAnswers(field) {
+        if (field.type === 'checkbox') { return [{code:'1',label:'Yes / checked'},{code:'0',label:'No / unchecked'}]; }
+        if (field.listId) { return choices(field); }
+        return (field.options || []).map(function (option) { return {code: option, label: option}; });
+    }
     function isAffirmativeAnswer(label) { return /^yes(?: \/ checked)?$/i.test(label.trim()); }
     function branchRanges() {
         var ranges = schema.fields.map(function (_, index) { return {start: index, end: index, count: 1}; });
@@ -233,6 +238,33 @@
             }
         }
         return ranges;
+    }
+    function addQuestion(type, index, rule) {
+        if (schema.fields.length >= maxFields) { return; }
+        var field = {id: fieldId(), type: type, label: types[type], help: '', required: false,
+            options: ['select', 'radio'].includes(type) ? ['Option 1', 'Option 2'] : []};
+        if (type === 'step') {
+            var stepCount = schema.fields.filter(function (item) { return item.type === 'step'; }).length;
+            if (stepCount >= 9) { return; }
+            field.label = 'Step ' + (stepCount + 2);
+        }
+        if (rule) { field.showWhen = Object.assign({}, rule); }
+        schema.fields.splice(index, 0, field);
+        markChanged(); choose(field.id, true); announce(types[type] + ' added. Edit the question in its card.');
+    }
+    function afterSelectedBlock() {
+        var index = schema.fields.findIndex(function (field) { return field.id === selected; });
+        if (index < 0) { return schema.fields.length; }
+        var parentId = schema.fields[index].showWhen?.field;
+        while (parentId) {
+            var parent = schema.fields.findIndex(function (field) { return field.id === parentId; });
+            if (parent < 0 || parent >= index) { break; }
+            index = parent; parentId = schema.fields[index].showWhen?.field;
+        }
+        var end = branchRanges()[index].end;
+        var groups = window.CrmFieldGroups?.groups(schema, addressLabels, groupCatalog);
+        var group = groups?.get(schema.fields[index].id);
+        return (group ? Math.max(end, groupEdge(index, 1, group, groups)) : end) + 1;
     }
     function isColumnQuestion(field, range) {
         return field?.width === 'half' && !(fixedFields && field.attachedTo) && !field.branching && range.end === range.start && !['section', 'step'].includes(field.type);
@@ -254,24 +286,24 @@
         });
         return paired;
     }
-    function answerGroupComposer(field) {
+    function answerGroupComposers(field) {
         var children = branchChildren(field), allAnswers = branchAnswers(field);
         var used = new Set(children.filter(function (child) { return child.showWhen.operator === 'equals'; }).map(function (child) { return child.showWhen.value; }));
         if (!children.length && field.branching) {
-            var first = allAnswers.find(function (answer) { return /^(yes|1)$/i.test(answer.code); }) || allAnswers[0];
+            var first = allAnswers[0];
             if (first) { used.add(first.code); }
         }
         var remaining = allAnswers.filter(function (answer) { return !used.has(answer.code); });
         var deferred = field.listId && lists.find(function (list) { return list.id === field.listId; })?.deferred;
-        if (!deferred && !remaining.length) { return null; }
+        if (!deferred && !remaining.length) { return []; }
         var box = el('section', 'builder-followup-settings builder-answer-composer'); box.dataset.branchParent = field.id;
         box.appendChild(el('p', 'builder-branch-context', field.label));
         if (deferred) {
             var loadAnswers = el('button', 'btn', 'Load answer choices'); loadAnswers.type = 'button';
             loadAnswers.addEventListener('click', async function () { loadAnswers.disabled = true; try { await ensureLists([field.listId]); renderCanvas(); renderSettings(); } catch (error) { announce(error.message); loadAnswers.disabled = false; } });
-            box.appendChild(loadAnswers); return box;
+            box.appendChild(loadAnswers); return [box];
         }
-        var boxes = remaining.map(function (answer, index) {
+        return remaining.map(function (answer, index) {
         var answerBox = index === 0 ? box : el('section', 'builder-followup-settings builder-answer-composer');
         if (index !== 0) { answerBox.dataset.branchParent = field.id; answerBox.appendChild(el('p', 'builder-branch-context', field.label)); }
         answerBox.dataset.branchAnswer = answer.code;
@@ -285,15 +317,11 @@
             if (schema.fields.length >= maxFields) { return; }
             var last = children[children.length - 1] || field;
             var child = {id:fieldId(),type:'text',label:'New question',help:'',required:false,options:[],showWhen:{field:field.id,operator:'equals',value:answer.code}};
-            schema.fields.splice(schema.fields.indexOf(last) + 1, 0, child); markChanged(); choose(child.id, true); announce('Answer group added. Edit its follow-up question.');
+            schema.fields.splice(branchRanges()[schema.fields.indexOf(last)].end + 1, 0, child); markChanged(); choose(child.id, true); announce('Answer group added. Edit its follow-up question.');
         });
         answerBox.appendChild(add); return answerBox;
         });
-        if (boxes.length === 1) { return boxes[0]; }
-        var container = el('div', 'builder-answer-composers');
-        container.dataset.branchParent = field.id;
-        boxes.forEach(function (answerBox) { container.appendChild(answerBox); });
-        return container;
+
     }
     function groupEdge(index, direction, group, groups) {
         var rule = JSON.stringify(schema.fields[index].showWhen);
@@ -386,6 +414,11 @@
             button.id = id;
             controls.appendChild(button);
         });
+        if (!fixedFields) {
+            controls.appendChild(tool('plus', 'Add question after ' + label, schema.fields.length >= maxFields, function () {
+                addQuestion('text', ranges[end ?? index].end + 1, schema.fields[index].showWhen);
+            }));
+        }
         if (!fixedFields && end !== undefined) {
             controls.appendChild(tool('remove', 'Remove ' + label + ' field group', false, function () {
                 removeQuestions(index, end, label + ' removed from this form. Use Undo to restore it.');
@@ -448,7 +481,7 @@
             if (schema.fields.length >= maxFields || !parent) { return; }
             var field = {id:fieldId(),type:'text',label:'New question',help:'',required:false,options:[],showWhen:Object.assign({}, rule)};
             var index = schema.fields.findIndex(function (item) { return item.id === group.dataset.lastField; });
-            schema.fields.splice(index + 1, 0, field); markChanged(); choose(field.id, true); announce('Follow-up question added.');
+            schema.fields.splice(branchRanges()[index].end + 1, 0, field); markChanged(); choose(field.id, true); announce('Follow-up question added.');
         });
         group.dataset.lastField = lastId; group.appendChild(add);
         return {node:group, grid:grid, key:JSON.stringify(rule)};
@@ -580,7 +613,7 @@
                     if (field.showWhen) { nextField.showWhen = Object.assign({}, field.showWhen); }
                     schema.fields.splice(index + 1, 0, nextField); markChanged(); choose(nextField.id, true); announce('Column added. Edit the new question.');
                 });
-                if (!fixedFields && !fieldGroup && !pairedColumns.has(field.id)) { layoutActions.appendChild(beside); }
+                if (!fixedFields && !fieldGroup && !field.branching && ranges[index].end === index && !pairedColumns.has(field.id)) { layoutActions.appendChild(beside); }
                 if (layoutActions.children.length) { columnActions.appendChild(layoutActions); }
                 card.appendChild(columnActions);
             }
@@ -624,7 +657,7 @@
             }
             if (!fixedFields) {
             tools.appendChild(tool('copy', 'Duplicate ' + field.label, !!field.fieldTemplate || schema.fields.length >= maxFields || (field.type === 'step' && schema.fields.filter(function (f) { return f.type === 'step'; }).length >= 9), function () {
-                var copy = JSON.parse(JSON.stringify(field)); copy.id = fieldId(); copy.label += ' (copy)'; schema.fields.splice(index + 1, 0, copy); markChanged(); choose(copy.id, true); announce('Field duplicated.');
+                var copy = JSON.parse(JSON.stringify(field)); copy.id = fieldId(); copy.label += ' (copy)'; schema.fields.splice(ranges[index].end + 1, 0, copy); markChanged(); choose(copy.id, true); announce('Field duplicated.');
             }));
             tools.appendChild(tool('remove', 'Remove ' + field.label, false, function () {
                 removeQuestions(index, index, 'Field removed from this form. Existing ' + recordLabel + ' keep their answers.');
@@ -640,24 +673,23 @@
             card.appendChild(tools); destination.appendChild(card);
             if (!branchAnchors.has(field.id)) { branchAnchors.set(field.id, card); }
             if (field.branching && !branchChildren(field).length && ['radio','checkbox'].includes(field.type)) {
-                var answers = branchAnswers(field);
-                var preferred = answers.find(function (answer) { return /^(yes|1)$/i.test(answer.code); }) || answers[0];
+                var preferred = branchAnswers(field)[0];
                 if (preferred) { var emptyGroup = branchGroup({field:field.id,operator:'equals',value:preferred.code}, field.id); canvas.appendChild(emptyGroup.node); branchAnchors.set(field.id,emptyGroup.node); }
             }
         });
         schema.fields.forEach(function (field) {
             if (!['radio','checkbox'].includes(field.type) || (!field.branching && !branchChildren(field).length)) { return; }
-            var composer = answerGroupComposer(field), anchor = branchAnchors.get(field.id);
-            if (composer && anchor) { anchor.after(composer); }
+            branchAnchors.get(field.id)?.after(...answerGroupComposers(field));
         });
         if (inlineEditor) {
-            var branchBlock = null;
+            var branchBlock = null, branchBlocks = [];
             Array.from(canvas.children).forEach(function (node) {
                 var source = node.dataset.branchSource || node.dataset.branchParent;
                 if (!source) { branchBlock = null; return; }
                 if (node.dataset.branchSource || branchBlock?.dataset.branchParent !== source) {
                     branchBlock = el('div', 'builder-branch-block');
                     branchBlock.dataset.branchParent = source;
+                    branchBlocks.push(branchBlock);
                     node.after(branchBlock);
                     if (node.dataset.branchSource) {
                         var index = schema.fields.findIndex(function (field) { return field.id === source; });
@@ -665,6 +697,17 @@
                     }
                 }
                 branchBlock.appendChild(node);
+            });
+            // Order the editor panels without moving questions in the saved form.
+            branchBlocks.forEach(function (block) {
+                var parent = schema.fields.find(function (field) { return field.id === block.dataset.branchParent; });
+                if (!parent) { return; }
+                var order = new Map(branchAnswers(parent).map(function (answer, index) { return [answer.code, index]; }));
+                var panels = Array.from(block.children).filter(function (node) { return node.dataset.branchParent === parent.id; });
+                panels.sort(function (a, b) {
+                    return (order.get(a.dataset.branchAnswer) ?? order.size) - (order.get(b.dataset.branchAnswer) ?? order.size);
+                });
+                block.append(...panels);
             });
         }
         if (focused && focused.isConnected) {
@@ -703,13 +746,20 @@
         var type = el('select'); type.id = 'setting-type';
         var templateDefinition=field.fieldTemplate && (groupBindings[field.fieldTemplate.group+'@'+field.fieldTemplate.version]?.[field.fieldTemplate.slot] || groupCatalog[field.fieldTemplate.group]?.fields.find(function(slot){return slot.slot===field.fieldTemplate.slot;}));
         var offersAddress=addressButton && field.type==='text' && !savedFieldIds.has(field.id) && !field.fieldTemplate;
+        var selectedType = field.type === 'radio' && field.branching ? 'branching' : field.type;
         Object.keys(types).filter(function(key){return !templateDefinition || templateDefinition.allowedTypes.includes(key);}).forEach(function(key){
             if(key==='select' && offersAddress){
                 var addressType=el('option','','Address');addressType.id='question-type-address';addressType.value='address';
                 addressType.disabled=!blankDraftQuestion(field);type.appendChild(addressType);
             }
             var option=el('option','',types[key]+(['select','radio'].includes(key)?' (API lists supported)':''));
-            option.value=key;option.selected=field.type===key;type.appendChild(option);
+            option.value = key; option.selected = selectedType === key; type.appendChild(option);
+            if (key === 'radio') {
+                var branchingType = el('option', '', 'Branching question');
+                branchingType.value = 'branching';
+                branchingType.selected = selectedType === 'branching';
+                type.appendChild(branchingType);
+            }
         });
         type.disabled=fixedFields || (!!templateDefinition && templateDefinition.allowedTypes.length===1);
         type.addEventListener('change', function () {
@@ -718,10 +768,20 @@
                 if(addressButton && blankDraftQuestion(field))openFieldGroups(field.id,type,'address-type');
                 return;
             }
-            if (branchChildren(field).length && (!['select','radio','checkbox'].includes(type.value) || (type.value === 'checkbox') !== (field.type === 'checkbox'))) {
-                type.value = field.type; announce('Turn off branching before changing this question type. Its follow-up questions will be kept.'); return;
+            var enableBranching = type.value === 'branching';
+            var nextType = enableBranching ? 'radio' : type.value;
+            if (branchChildren(field).length && (!['select', 'radio', 'checkbox'].includes(nextType)
+                || (nextType === 'checkbox') !== (field.type === 'checkbox')
+                || (selectedType === 'branching' && nextType === 'radio' && !enableBranching))) {
+                type.value = selectedType; announce('Turn off branching before changing this question type. Its follow-up questions will be kept.'); return;
             }
-            field.type = type.value; if (['section', 'step'].includes(field.type)) { field.required = false; }
+            if (enableBranching) {
+                if (field.type !== 'radio' && field.type !== 'select') { field.options = ['Yes', 'No']; }
+                field.branching = true;
+            } else if (selectedType === 'branching') {
+                delete field.branching;
+            }
+            field.type = nextType; if (['section', 'step'].includes(field.type)) { field.required = false; }
             if (!['radio','checkbox'].includes(field.type)) { delete field.branching; }
             if (field.type === 'step') delete field.showWhen;
             if (field.type !== 'text') delete field.postalLookup;
@@ -777,8 +837,28 @@
 
             } else {
             var options = el('textarea'); options.id = 'setting-options'; options.rows = 6; options.value = field.options.join('\n');
-            options.addEventListener('input', function () { field.options = options.value.split('\n').map(function (item) { return item.trim(); }).filter(Boolean); markChanged(); renderCanvas(); });
-            var group = setting('Choices', options); group.appendChild(el('p', 'muted small', 'One choice per line. Up to 50 unique choices.')); settings.appendChild(group);
+            var followups = branchChildren(field);
+            options.addEventListener(followups.length ? 'change' : 'input', function () {
+                var updated = options.value.split('\n').map(function (item) { return item.trim(); }).filter(Boolean);
+                var renames = new Map();
+                if (updated.length === field.options.length && new Set(updated).size === updated.length) {
+                    field.options.forEach(function (old, index) {
+                        if (!updated.includes(old) && !field.options.includes(updated[index])) { renames.set(old, updated[index]); }
+                    });
+                }
+                if (followups.some(function (child) { return !updated.includes(child.showWhen.value) && !renames.has(child.showWhen.value); })) {
+                    options.value = field.options.join('\n');
+                    announce('Rename answers on their existing lines, or remove their follow-up questions first.');
+                    return;
+                }
+                followups.forEach(function (child) {
+                    if (renames.has(child.showWhen.value)) { child.showWhen.value = renames.get(child.showWhen.value); }
+                });
+                field.options = updated; markChanged(); renderCanvas();
+            });
+            var group = setting('Choices', options);
+            group.appendChild(el('p', 'muted small', followups.length ? 'Keep an answer on its line when renaming it to keep its follow-up questions.' : 'One choice per line. Up to 50 unique choices.'));
+            settings.appendChild(group);
             }
         }
         if (!fixedFields && ['radio','checkbox'].includes(field.type)) {
@@ -803,14 +883,8 @@
     }
     document.querySelectorAll('[data-add-field]').forEach(function (button) {
         button.addEventListener('click', function () {
-            if (schema.fields.length >= maxFields) { return; }
-            var type = button.dataset.addField;
-            if (type === 'step' && schema.fields.filter(function (f) { return f.type === 'step'; }).length >= 9) { return; }
-            var field = {id: fieldId(), type: type, label: type === 'step' ? 'Step ' + (schema.fields.filter(function (f) { return f.type === 'step'; }).length + 2) : types[type], help: '', required: false, options: ['select', 'radio'].includes(type) ? ['Option 1', 'Option 2'] : []};
-            var insertAt = selected && !button.classList.contains('builder-add-bottom') ? schema.fields.findIndex(function (item) { return item.id === selected; }) + 1 : schema.fields.length;
-            var anchor = schema.fields.find(function (item) { return item.id === selected; });
-            if (anchor?.showWhen && !['section','step'].includes(type) && !button.classList.contains('builder-add-bottom')) { field.showWhen = Object.assign({}, anchor.showWhen); }
-            schema.fields.splice(insertAt, 0, field); markChanged(); choose(field.id, true); announce(types[type] + ' added. Edit the question in its card.');
+            var insertAt = button.classList.contains('builder-add-bottom') ? schema.fields.length : afterSelectedBlock();
+            addQuestion(button.dataset.addField, insertAt);
         });
     });
     function blankDraftQuestion(field) {
@@ -885,8 +959,8 @@
             var fields=window.CrmFieldGroups.build(groupCatalog,activeGroupKey,schema,fieldId,'group_'+fieldId().slice(6).replaceAll('_',''),anchor?.showWhen);
             var replacing=replacingGroupAnchor();
             if(!fields.length||schema.fields.length+fields.length-(replacing?1:0)>maxFields||(groupMode==='address-type'&&!replacing)){groupStatus();return;}
-            var index=anchor?schema.fields.indexOf(anchor)+(replacing?0:1):schema.fields.length;
-            if(anchor && !replacing){var descendants=new Set([anchor.id]);schema.fields.forEach(function(field,i){if(field.showWhen && descendants.has(field.showWhen.field)){descendants.add(field.id);index=Math.max(index,i+1);}});}
+            var anchorIndex = schema.fields.indexOf(anchor);
+            var index = !anchor ? schema.fields.length : (replacing ? anchorIndex : branchRanges()[anchorIndex].end + 1);
             schema.fields.splice(index,replacing?1:0,...fields);fields.forEach(function(field){if(field.listId)bindList(field,field.listId);});
             markChanged();groupDialog.close();choose(fields[0].id,true);announce(groupCatalog[activeGroupKey].label+' added. Edit the questions, or use Undo to remove the group.');
         });

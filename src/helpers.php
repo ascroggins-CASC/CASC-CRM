@@ -29,6 +29,7 @@ function badge(string $label): string
 function field_choices(array $field): array
 {
     $choices = !empty($field['listId']) ? ($field['optionDetails'] ?? []) : array_map(static fn ($option) => ['code' => $option, 'label' => $option, 'description' => ''], $field['options']);
+    if (empty($field['listId']) && $field['type'] === 'radio' && !empty($field['branching'])) { return $choices; }
     $terms = ($field['choiceOrder'] ?? '') === 'startOn' || ($field['listId'] ?? '') === 'terms';
     $codeOrder = ($field['choiceOrder'] ?? '') === 'code';
     $countries = ($field['listResource'] ?? '') === 'countries' || strcasecmp($field['listName'] ?? '', 'Countries') === 0;

@@ -592,7 +592,6 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 }
 .builder-answer-composer .builder-setting select { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .builder-answer-composer .builder-setting label { display: block; margin-bottom: 8px; }
-.builder-answer-composers { display: grid; gap: var(--builder-row-gap); }
 .builder-branch-block {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -604,7 +603,7 @@ form[data-staged-form] .application-field.form-field-half, .preview-form .applic
 }
 :is(.builder-address-block, .builder-branch-block):has(> .builder-group-move) { position: relative; }
 .builder-branch-block:has(> .builder-group-move) { padding-top: 44px; }
-.builder-address-block:has(> .builder-group-move) .builder-address-head h3 { padding-inline-end: 108px; }
+.builder-address-block:has(> .builder-group-move) .builder-address-head h3 { padding-inline-end: 148px; }
 .builder-group-move { position: absolute; inset-block-start: 8px; inset-inline-end: 12px; display: flex; gap: 4px; }
 .form-design-inline .builder-branch-block > .builder-field { margin: 0; }
 @media (min-width: 701px) { .builder-branch-block > .form-field-half { width: calc(50% - 8px); } }

@@ -14,9 +14,18 @@ class Element {
     get isConnected() { return this===document.body || !!this.parent?.isConnected; }
     setAttribute(name,value) { this.attributes[name]=String(value); }
     getAttribute(name) { return this.attributes[name] ?? null; }
-    querySelectorAll(selector) { const match=n=>selector.startsWith('.') ? n.classList.contains(selector.slice(1)) : selector.startsWith('[') ? selector==='[data-add-field]' && 'addField' in n.dataset : n.tagName===selector.toUpperCase(); return this.children.flatMap(n=>[...(match(n)?[n]:[]),...n.querySelectorAll(selector)]); }
+    querySelectorAll(selector) {
+        const selectors = selector.split(',').map(part => part.trim());
+        const match = node => selectors.some(part => part.startsWith('.') ? node.classList.contains(part.slice(1))
+            : part.startsWith('[') ? part === '[data-add-field]' && 'addField' in node.dataset : node.tagName === part.toUpperCase());
+        return this.children.flatMap(node => [...(match(node) ? [node] : []), ...node.querySelectorAll(selector)]);
+    }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     addEventListener(name,fn) { (this.listeners[name] ||= []).push(fn); }
+    dispatchEvent(event) {
+        for (const listener of this.listeners[event.type] || []) listener.call(this, event);
+        return true;
+    }
     async fire(name) { for(const fn of this.listeners[name] || []) await fn.call(this,{preventDefault(){},defaultPrevented:false}); }
     focus() { document.activeElement=this; }
     setSelectionRange(start,end) { this.selectionStart=start; this.selectionEnd=end; }
@@ -58,7 +67,7 @@ vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../publi
     sent=JSON.parse(body.values.schema); const resolved=JSON.parse(JSON.stringify(sent));
     resolved.fields.forEach(field=>{if(field.listId){field.optionDetails=sharedChoices;field.options=sharedChoices.map(item=>item.code);}});
     return {ok:true,json:async()=>({schema:{...resolved,revision:2},message:'Saved'})};
-},Uint32Array,URL});
+},Uint32Array,URL,CustomEvent:class { constructor(type, options) { this.type=type; this.detail=options.detail; } }});
 const get=id=>document.getElementById(id);
 (async()=>{
     assert.ok(canvas.children[0].contains(get('field-settings')),'Selected question does not own its controls');
@@ -157,10 +166,12 @@ const get=id=>document.getElementById(id);
     assert.equal(get('setting-branching'),null,'Dropdown still offers the branching checkbox');
     get('setting-type').value='checkbox';await get('setting-type').fire('change');
     assert.ok(get('setting-branching'),'Checkbox field does not offer branching');
-    get('setting-type').value='radio';await get('setting-type').fire('change');
-    get('setting-options').value='Yes\nNo';await get('setting-options').fire('input');
+    assert.ok(get('setting-type').children.some(option => option.value === 'branching' && option.textContent === 'Branching question'));
+    get('setting-type').value='branching'; await get('setting-type').fire('change');
+    assert.ok(get('setting-branching').checked, 'Selecting Branching question did not enable branching');
+    assert.equal(get('setting-options').value, 'Yes\nNo');
+    assert.ok(get('setting-type').children.find(option => option.value === 'branching').selected);
     const branchParentId=sent.fields[1].id;
-    get('setting-branching').checked=true;await get('setting-branching').fire('change');
     const branchBlock=canvas.querySelector('.builder-branch-block');
     assert.equal(branchBlock.querySelector('.builder-field').querySelector('.builder-branch-card-label').textContent,'Branching Question');
     assert.equal(canvas.querySelectorAll('.builder-branch-group').length,1,'Empty follow-up group was not shown');
@@ -171,6 +182,20 @@ const get=id=>document.getElementById(id);
     assert.equal(branchBlock.children[3],composer,'Other-answer controls are outside the branching question box');
     assert.equal(get('field-settings').contains(composer),false,'Other-answer controls remained inside parent settings');
     assert.equal(get('field-settings').querySelectorAll('.builder-branch-settings').length,0,'Advanced visibility controls remain in the editor');
+    const panelOrder = () => canvas.querySelector('.builder-branch-block').children.map(node => node.dataset.branchAnswer).filter(Boolean);
+    await composer.querySelector('button').fire('click');
+    assert.deepEqual(panelOrder(), ['Yes', 'No'], 'The populated No panel was put ahead of an empty Yes panel');
+    assert.equal(canvas.querySelector('.builder-branch-group').dataset.branchAnswer, 'No');
+    await canvas.querySelector('.builder-branch-block').querySelector('.builder-field-select').fire('click');
+    get('setting-options').value = 'Same address\nDifferent address';
+    await get('setting-options').fire('change');
+    assert.deepEqual(panelOrder(), ['Same address', 'Different address']);
+    assert.equal(canvas.querySelector('.builder-branch-group').dataset.branchAnswer, 'Different address', 'Renaming removed the branch rule');
+    get('setting-options').value = 'Same address';
+    await get('setting-options').fire('change');
+    assert.equal(get('setting-options').value, 'Same address\nDifferent address', 'A choice with a follow-up was removed');
+    await get('undo-form').fire('click');
+    await get('undo-form').fire('click');
     await canvas.querySelector('.builder-add-followup').fire('click');
     assert.equal(canvas.querySelectorAll('.builder-branch-group').length,1);
     assert.equal(canvas.querySelectorAll('.builder-branch-summary').length,0,'Nested questions repeated the full visibility rule');
@@ -192,7 +217,24 @@ const get=id=>document.getElementById(id);
     assert.ok(answerGroups[0].classList.contains('branch-tone-0') && answerGroups[1].classList.contains('branch-tone-1'),'Yes and No groups do not have distinct colors');
     assert.ok(answerGroups[0].classList.contains('builder-branch-affirmative') && !answerGroups[1].classList.contains('builder-branch-affirmative'),'The affirmative color should apply only to Yes');
     await get('save-form').fire('click');
+    assert.equal(sent.fields[1].type, 'radio');
     assert.equal(sent.fields[1].branching,true);
+    await canvas.querySelector('.builder-branch-block').querySelector('.builder-field-select').fire('click');
+    assert.equal(get('add-question-beside'), null, 'Branch parent still offers to add a column through its follow-ups');
+    await add.fire('click');
+    assert.equal(canvas.querySelectorAll('.builder-branch-block').length, 1, 'Adding a question split the branch block');
+    assert.ok(canvas.children.at(-1).classList.contains('is-selected'), 'The new question did not land below the branch');
+    await get('undo-form').fire('click');
+    await canvas.querySelector('.builder-branch-grid').querySelector('.builder-field-select').fire('click');
+    await add.fire('click');
+    assert.equal(canvas.querySelectorAll('.builder-branch-block').length, 1, 'Adding from inside a branch split it');
+    assert.ok(canvas.children.at(-1).classList.contains('is-selected'), 'Adding from a follow-up did not leave the branch');
+    await get('undo-form').fire('click');
+    const addAfterBranch = canvas.querySelector('.builder-branch-block').querySelectorAll('button')
+        .find(button => button.title === 'Add question after ' + sent.fields[1].label);
+    await addAfterBranch.fire('click');
+    assert.ok(canvas.children.at(-1).classList.contains('is-selected'), 'The branch header inserted in the wrong place');
+    await get('undo-form').fire('click');
     assert.deepEqual(sent.fields.slice(2).map(f=>f.showWhen),[
         {field:branchParentId,operator:'equals',value:'Yes'},
         {field:branchParentId,operator:'equals',value:'Yes'},

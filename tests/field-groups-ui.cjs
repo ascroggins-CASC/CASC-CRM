@@ -128,6 +128,13 @@ const questionCount=()=>canvas.querySelectorAll('.builder-field').length;
     await get('move-group-down-permanent_street').fire('click');
     assert.ok(canvas.children[1].classList.contains('builder-address-block'),'The address group did not move as one block');
     assert.equal(canvas.children[1].querySelectorAll('.builder-field').length,5);
+    const addressBlock = () => canvas.querySelector('.builder-address-block');
+    await addressBlock().querySelectorAll('button').find(button => button.title === 'Remove line2').fire('click');
+    await addressBlock().querySelectorAll('button').find(button => button.title === 'Add question after Permanent address').fire('click');
+    assert.equal(addressBlock().querySelectorAll('.builder-field').length, 4, 'The new question was inserted inside the address group');
+    assert.ok(canvas.children.at(-1).classList.contains('is-selected'), 'The new question did not land below the address group');
+    await get('undo-form').fire('click');
+    await get('undo-form').fire('click');
     const removeAddress = () => canvas.querySelector('.builder-address-block').querySelectorAll('button')
         .find(button => button.title === 'Remove Permanent address field group');
     assert.ok(removeAddress(), 'The field group header has no remove action');
