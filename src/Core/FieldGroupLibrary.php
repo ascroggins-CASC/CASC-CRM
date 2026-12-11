@@ -108,7 +108,9 @@ final class FieldGroupLibrary
             foreach($schema['fields'] as &$field) {
                 $slot=$field['id'];$old=$previous['bindings'][$slot]??null;$inherited=FormFieldGroups::slot($field);
                 $binding=$old??$inherited??['crm'=>'custom.'.$id.'_'.$slot,'target'=>'','legacyId'=>'','type'=>$field['type']];
-                if(!empty($binding['target']) && !in_array($field['type'],isset($binding['reference'])?['text','select']:[$binding['type']],true))throw new ApplicationValidation(['Keep the type of a standard field, or add a new custom question.']);
+                if (!empty($binding['target']) && !in_array($field['type'], FormFieldGroups::allowedTypes($binding), true)) {
+                    throw new ApplicationValidation(['Keep a supported question type for ' . $field['label'] . ', or add a custom question.']);
+                }
                 if(isset($binding['reference'],$field['listId'])) {
                     if (!FormFieldGroups::acceptsList($binding['reference'], Lists::get($field['listId']))) {
                         throw new ApplicationValidation(['Choose a custom list or an API list matching this standard field.']);
@@ -137,7 +139,7 @@ final class FieldGroupLibrary
             $schema=$group['versions'][$group['revision']];$fields=[];
             foreach($schema['fields'] as $field) {
                 $slot=$schema['bindings'][$field['id']];
-                $field+=['slot'=>$field['id'],'crm'=>$slot['crm'],'target'=>$slot['target'],'legacyId'=>$slot['legacyId']??'','allowedTypes'=>isset($slot['reference'])?['text','select']:[$field['type']]];
+                $field+=['slot'=>$field['id'],'crm'=>$slot['crm'],'target'=>$slot['target'],'legacyId'=>$slot['legacyId']??'','allowedTypes'=>FormFieldGroups::allowedTypes($slot)];
                 $fields[]=$field;
             }
             $out[$id]=['label'=>$schema['name'],'description'=>$schema['description'],'version'=>$group['revision'],'fields'=>$fields];

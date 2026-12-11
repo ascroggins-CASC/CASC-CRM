@@ -36,13 +36,16 @@ final class DemoValidationLists
     }
 
     public static function all(): array { self::seed(); return $_SESSION['validation_lists']; }
-    public static function get(string $id): ?array { return self::all()[$id] ?? null; }
+    public static function get(string $id): ?array
+    {
+        return $id === FormFieldGroups::MONTHS_LIST_ID ? FormFieldGroups::monthsList() : (self::all()[$id] ?? null);
+    }
 
     /** Retire a list from new selections without changing existing forms or record snapshots. */
     public static function setDisabled(string $id,bool $disabled,int $revision): array
     {
         $list=self::get($id);
-        if(!$list)throw new \RuntimeException('Validation list not found.',404);
+        if(!$list || !empty($list['builtIn']))throw new \RuntimeException('Validation list not found.',404);
         if($list['revision']!==$revision)throw new \RuntimeException('This list changed. Reload before changing its status.',409);
         if(($list['disabled']??false)===$disabled)return $list;
         $list['disabled']=$disabled;$list['revision']++;
@@ -82,6 +85,7 @@ final class DemoValidationLists
     /** Recheck all form definitions and retained record usage before removing a list. */
     public static function deletionBlocker(string $id): ?string
     {
+        if ($id === FormFieldGroups::MONTHS_LIST_ID) { return 'The built-in Months list cannot be deleted.'; }
         if ($id === FormFieldGroups::TERMS_LIST_ID) { return 'The delivered Terms list cannot be deleted.'; }
         $example = self::isStarterExample(self::get($id) ?? []);
         $starterField = $example ? self::STARTER_BINDINGS[$id] : null;
@@ -372,7 +376,7 @@ final class DemoValidationLists
     public static function editorCatalog(): array
     {
         $catalog = [];
-        foreach (self::all() as $list) {
+        foreach ([...self::all(), FormFieldGroups::monthsList()] as $list) {
             $entry = $list;
             $entry['activeCount'] = count(self::active($list));
             $entry['items'] = [];
@@ -453,7 +457,7 @@ final class DemoValidationLists
     public static function save(string $id, mixed $input, int $revision): array
     {
         $existing = $id === '' ? null : self::get($id);
-        if ($id !== '' && $existing === null) { throw new \RuntimeException('Validation list not found.', 404); }
+        if ($id !== '' && ($existing === null || !empty($existing['builtIn']))) { throw new \RuntimeException('Validation list not found.', 404); }
         if ($revision !== ($existing['revision'] ?? 0)) { throw new \RuntimeException('This list changed in another tab. Reload before saving.', 409); }
         $text = static fn ($v, $length): bool => is_string($v) && strlen($v) <= $length;
         if (!is_array($input) || !$text($input['name'] ?? null, 120) || trim($input['name']) === '' || !$text($input['description'] ?? null, 1000)

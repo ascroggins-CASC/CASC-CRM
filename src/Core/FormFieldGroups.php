@@ -7,6 +7,7 @@ require_once __DIR__.'/FieldGroupLibrary.php';
 final class FormFieldGroups
 {
     public const TERMS_LIST_ID = 'delivered_terms';
+    public const MONTHS_LIST_ID = 'delivered_months';
     public const ADDRESS_GROUPS = ['permanent-address'=>'Permanent address', 'mailing-address'=>'Mailing address', 'guardian-address'=>'Parent / guardian address'];
 
     public static function enabled(): bool { return (require dirname(__DIR__,2).'/config/field-groups.php')===true; }
@@ -54,11 +55,34 @@ final class FormFieldGroups
         return $lists;
     }
 
+    public static function monthsList(): array
+    {
+        $months = ['January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'];
+        $items = [];
+        foreach ($months as $index => $label) {
+            $items[] = ['code' => sprintf('%02d', $index + 1), 'label' => $label, 'description' => '', 'active' => true];
+        }
+        return ['id' => self::MONTHS_LIST_ID, 'name' => 'Months', 'builtIn' => true,
+            'description' => '', 'source' => 'local', 'resource' => '', 'revision' => 1, 'items' => $items];
+    }
+
     public static function acceptsList(array $reference, ?array $list): bool
     {
         if (($list['source'] ?? '') === 'local') { return true; }
         return ($list['source'] ?? '') === 'api' && ($list['resource'] ?? '') === $reference['resource']
             && (!isset($reference['activeValue']) || ($list['mapping']['activeValue'] ?? '') === $reference['activeValue']);
+    }
+
+    public static function allowedTypes(array $slot): array
+    {
+        if (isset($slot['reference'])) { return ['text', 'select']; }
+        // Use the stable target so previously saved month bindings get the same choices.
+        return match ($slot['target'] ?? '') {
+            'education.high_school.start_month', 'education.high_school.end_month',
+            'education.college.start_month', 'education.college.end_month' => ['number', 'select'],
+            default => [$slot['type']],
+        };
     }
 
     public static function slot(array $field): ?array
@@ -73,7 +97,7 @@ final class FormFieldGroups
     {
         $out=[];foreach($fields as $field)if(isset($field['fieldTemplate'])) {
             $template=$field['fieldTemplate'];$slot=self::slot($field);
-            if($slot)$out[$template['group'].'@'.$template['version']][$template['slot']]=['allowedTypes'=>isset($slot['reference'])?['text','select']:[$slot['type']],'label'=>$slot['label']];
+            if($slot)$out[$template['group'].'@'.$template['version']][$template['slot']]=['allowedTypes'=>self::allowedTypes($slot),'label'=>$slot['label']];
         }return $out;
     }
     public static function normalize(mixed $template,array $field): array
@@ -82,8 +106,7 @@ final class FormFieldGroups
         if(!is_array($template)||array_diff(array_keys($template),['group','slot','instance','version'])||!is_int($template['version']??null)||$template['version']<1||$template['version']>100||!is_string($template['group']??null)||!is_string($template['slot']??null)||!is_string($template['instance']??null)||!preg_match('/^group_[a-f0-9]{12,40}$/D',$template['instance']))$bad();
         $definition=self::definition($template['group'],$template['version'])['slots'][$template['slot']]??null;
         if(!$definition)$bad();
-        $allowed=isset($definition['reference'])?['text','select']:[$definition['type']];
-        if(!in_array($field['type'],$allowed,true))$bad();
+        if (!in_array($field['type'], self::allowedTypes($definition), true)) { $bad(); }
         if(isset($field['listId'],$definition['reference'])) {
             $list=\App\Modules\ValidationLists\DemoValidationLists::get($field['listId']);
             if (!self::acceptsList($definition['reference'], $list)) { $bad(); }
@@ -98,7 +121,7 @@ final class FormFieldGroups
         foreach (self::definitions() as $key => $definition) {
             $fields=[];
             foreach($definition['slots'] as $slot=>$item) {
-                $field=['slot'=>$slot,'legacyId'=>$item['legacyId'],'crm'=>$item['crm'],'target'=>$item['target'],'allowedTypes'=>isset($item['reference'])?['text','select']:[$item['type']],'id'=>'','type'=>$item['type'],'label'=>$item['label'],'help'=>'','required'=>false,'options'=>[],'width'=>'half'];
+                $field=['slot'=>$slot,'legacyId'=>$item['legacyId'],'crm'=>$item['crm'],'target'=>$item['target'],'allowedTypes'=>self::allowedTypes($item),'id'=>'','type'=>$item['type'],'label'=>$item['label'],'help'=>'','required'=>false,'options'=>[],'width'=>'half'];
                 if(isset($item['reference'])) {
                     $reference = $item['reference'];
                     $usable = static fn (array $list): bool => empty($list['disabled'])
@@ -116,7 +139,11 @@ final class FormFieldGroups
                         $field['listId'] = $matched['id'];
                     }
                 }
-                if(str_ends_with($slot,'month'))$field['help']='Enter the month number, 1 through 12.';
+                if (str_ends_with($slot, '_month')) {
+                    $field['type'] = 'select';
+                    $field['listId'] = self::MONTHS_LIST_ID;
+                    $field['choiceOrder'] = 'code';
+                }
                 $fields[]=$field;
             }
             $result[$key]=['label'=>$definition['label'],'description'=>$definition['description'],'fields'=>$fields];

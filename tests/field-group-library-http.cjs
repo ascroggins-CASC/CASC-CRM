@@ -22,6 +22,15 @@ async function role(value){assert.equal((await request('?page=work',{action:'dem
     assert.equal((await request('?page=field-groups',{action:'restore-group',group_id:id,revision:'2',csrf:await token()})).status,303);
     assert.equal(model((await request('?page=application-form')).text,'field-group-catalog')[id].version,2);
     assert.equal((await request('?page=field-group&id=missing')).status,404);
+    const attendance = await request('?page=field-group&id=high-school-attendance');
+    const attendanceFields = model(attendance.text,'application-schema').fields;
+    for (const field of attendanceFields.filter(field => ['start_month','end_month'].includes(field.id))) {
+        assert.equal(field.type, 'select');
+        assert.equal(field.listId, 'delivered_months');
+    }
+    assert.ok(model(attendance.text,'validation-list-catalog').some(list => list.id === 'delivered_months' && list.builtIn));
+    assert.doesNotMatch((await request('?page=validation-lists')).text, /id=delivered_months/);
+    assert.equal((await request('?page=validation-list-edit&id=delivered_months')).status, 404);
     const mapping=await request('?page=application-form&tab=mapping');assert.match(mapping.text,/data-crm-only="true"/);assert.match(mapping.text,/mapping-crm-only-badge/);
     console.log('Field group library HTTP passed: admin boundaries, shared editor, CRUD/archive/restore, picker versions, preview read-only checks, CSRF/stale saves and CRM-only badges.');
 })().catch(error=>{console.error(error.message);process.exitCode=1;});

@@ -29,6 +29,57 @@ try {
     $legacy=['id'=>'old','fieldTemplate'=>['group'=>'permanent-address','slot'=>'street','instance'=>'group_123456789abc','version'=>1]];
     $check(Groups::slot($legacy)['label']==='Street address','Starter edit rewrote version 1 binding');
     Library::reset();$check(Library::schema($id)['revision']===3,'Private library did not persist');$check(Apps::forms()['general']===$original,'Library updates changed a consuming form');
+    $_SESSION['validation_lists']['test_months'] = ['id'=>'test_months','name'=>'Test months','description'=>'',
+        'source'=>'local','revision'=>1,'items'=>[
+            ['code'=>'08','label'=>'August','description'=>'','active'=>true],
+            ['code'=>'12','label'=>'December','description'=>'','active'=>true],
+        ]];
+    foreach (['high-school-attendance'=>'high_school', 'college-attendance'=>'college'] as $groupId => $education) {
+        $legacyAttendance = Library::schema($groupId);
+        foreach ($legacyAttendance['fields'] as &$monthField) {
+            if (in_array($monthField['id'], ['start_month', 'end_month'], true)) {
+                $monthField['type'] = 'number';
+                unset($monthField['listId'], $monthField['choiceOrder']);
+            }
+        }
+        unset($monthField);
+        $numeric = Library::save($groupId, $legacyAttendance, 1);
+        $dropdown = $numeric;
+        foreach ($dropdown['fields'] as &$monthField) {
+            if (in_array($monthField['id'], ['start_month', 'end_month'], true)) {
+                $monthField['type'] = 'select';
+                $monthField['listId'] = 'test_months';
+            }
+        }
+        unset($monthField);
+        $savedMonths = Library::save($groupId, $dropdown, 2);
+        $catalog = Groups::catalog([])[$groupId];
+        $slots = array_column($catalog['fields'], null, 'slot');
+        $check($slots['start_year']['allowedTypes'] === ['number'], 'Year binding was loosened');
+        $check($slots['gpa']['allowedTypes'] === ['number'], 'GPA binding was loosened');
+        $inserted = [];
+        foreach (['start_month', 'end_month'] as $slot) {
+            $check($savedMonths['bindings'][$slot]['target'] === 'education.'.$education.'.'.$slot, 'Month target changed');
+            $check($slots[$slot]['allowedTypes'] === ['number', 'select'], 'Month options missing from picker metadata');
+            $field = $slots[$slot];
+            $field['fieldTemplate'] = ['group'=>$groupId,'slot'=>$slot,'instance'=>'group_123456789abc','version'=>3];
+            $inserted[] = $field;
+        }
+        $validated = Apps::validateSchema(['name'=>'Attendance form','description'=>'','fields'=>$inserted]);
+        $month = $validated['fields'][0];
+        $check($month['options'] === ['08', '12'] && $month['optionDetails'][0]['label'] === 'August', 'Choice labels replaced month codes');
+        $check(\App\Modules\Applications\ColleagueMappingValues::convert(['conversion'=>'month'], $month['options'][0], $month, []) === [8, ''], 'Month code did not map to an integer');
+        $check(Library::definition($groupId, 2)['slots']['start_month']['type'] === 'number', 'Historical month type changed');
+        $invalid = $savedMonths;
+        foreach ($invalid['fields'] as &$monthField) {
+            if ($monthField['id'] === 'start_year') {
+                $monthField['type'] = 'select';
+                $monthField['listId'] = 'test_months';
+            }
+        }
+        unset($monthField);
+        $reject(fn()=>Library::save($groupId, $invalid, 3));
+    }
     $schools = ['id'=>'test_schools','name'=>'Test schools','description'=>'','source'=>'api',
         'resource'=>'educational-institutions','revision'=>1,'items'=>[]];
     $schoolCount = 45000;

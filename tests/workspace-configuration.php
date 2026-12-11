@@ -24,7 +24,23 @@ try {
     $starterLists = $groups::starterLists();
     $starterIds = array_keys($groups::definitions());
     $expect(Apps::forms() === [] && Forms::forms() === [], 'Clean workspace loaded sample forms');
-    $expect(Lists::all() === $starterLists && count($starterLists) === 4, 'Clean workspace did not start with four empty editable lists');
+    $expect(Lists::all() === $starterLists && count($starterLists) === 4, 'Clean workspace did not start with the delivered lists');
+    $months = Lists::get($groups::MONTHS_LIST_ID);
+    $expect($months['name'] === 'Months' && $months['builtIn'] && !isset(Lists::all()[$groups::MONTHS_LIST_ID]),
+        'The built-in Months list appeared in editable validation lists');
+    $expect(in_array($groups::MONTHS_LIST_ID, array_column(Lists::editorCatalog(), 'id'), true), 'Months is missing from the form editor');
+    $expect(array_column(Lists::active($months), 'code') === array_map(static fn ($month) => sprintf('%02d', $month), range(1, 12)),
+        'Delivered month codes do not run from 01 through 12');
+    $expect(array_column($months['items'], 'label') === ['January','February','March','April','May','June',
+        'July','August','September','October','November','December'], 'Delivered month labels are incorrect');
+    foreach (['high-school-attendance', 'college-attendance'] as $attendanceGroup) {
+        $attendance = array_column($library::schema($attendanceGroup)['fields'], null, 'id');
+        foreach (['start_month', 'end_month'] as $slot) {
+            $expect($attendance[$slot]['type'] === 'select' && $attendance[$slot]['listId'] === $groups::MONTHS_LIST_ID
+                && $attendance[$slot]['choiceOrder'] === 'code', 'A delivered attendance month is not a calendar-ordered dropdown');
+        }
+        $expect($attendance['start_year']['type'] === 'number' && $attendance['end_year']['type'] === 'number', 'Attendance years changed type');
+    }
     $terms = $starterLists['delivered_terms'];
     $expect($terms['name'] === 'Terms' && $terms['items'] === [] && $terms['source'] === 'local' && $terms['kind'] === 'academic_terms',
         'Clean workspace did not deliver an empty Academic terms list');

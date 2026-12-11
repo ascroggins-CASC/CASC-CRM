@@ -250,7 +250,7 @@ if (($formHubModule !== null && $canView('application-forms')) || in_array($page
         http_response_code(404);
         $page = 'not-found';
     }
-    if ($page === 'validation-list-edit' && $id !== '' && DemoValidationLists::get($id) === null) { http_response_code(404); $page = 'not-found'; }
+    if ($page === 'validation-list-edit' && $id !== '' && !isset(DemoValidationLists::all()[$id])) { http_response_code(404); $page = 'not-found'; }
 }
 if(in_array($page,['admissions-workflows','admissions-workflow'],true))require dirname(__DIR__).'/modules/Workflows/controller.php';
 if($page==='api-config'&&($_SERVER['REQUEST_METHOD']??'')==='POST'&&in_array($_POST['action']??'', ['test-postal-provider','save-postal-provider'],true))require dirname(__DIR__).'/modules/ApiConfig/postal-provider-controller.php';
